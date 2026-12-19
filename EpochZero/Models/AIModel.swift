@@ -24,7 +24,7 @@ enum ModelArchitecture: String, Codable, CaseIterable, Identifiable {
         case .lstm: return 1.0
         case .transformerDense: return 0.95
         case .transformerRLHF: return 0.85
-        case .sparseMoE: return 1.35 // MoE lowers active FLOPS per quality
+        case .sparseMoE: return 1.35
         case .reasoningRL: return 0.80
         }
     }
@@ -70,8 +70,8 @@ enum ParameterScale: String, Codable, CaseIterable, Identifiable {
         case .p7B: return 1060
         case .p70B: return 1185
         case .p175B: return 1265
-        case .p405B: return 1335
-        case .p1T: return 1410
+        case .p405B: return 1345
+        case .p1T: return 1435
         }
     }
 
@@ -110,7 +110,7 @@ enum DataStrategy: String, Codable, CaseIterable, Identifiable {
         case .webCrawl: return -15
         case .curatedCode: return 28
         case .licensedData: return 55
-        case .syntheticFlywheel: return 72
+        case .syntheticFlywheel: return 75
         }
     }
 
@@ -149,7 +149,7 @@ enum ReleaseLicense: String, Codable, CaseIterable, Identifiable {
 }
 
 enum PricingTier: String, Codable, CaseIterable, Identifiable {
-    case aggressive = "低价倾销 (抢占市场)"
+    case aggressive = "低价倾销 (价格战)"
     case balanced = "标准定价 (均衡毛利)"
     case premium = "旗舰溢价 (高毛利)"
 
@@ -165,9 +165,58 @@ enum PricingTier: String, Codable, CaseIterable, Identifiable {
 
     var growthMultiplier: Double {
         switch self {
-        case .aggressive: return 1.45
+        case .aggressive: return 1.50
         case .balanced: return 1.0
         case .premium: return 0.70
+        }
+    }
+}
+
+// MARK: - Press Conference Configuration
+enum ConferenceScale: String, Codable, CaseIterable, Identifiable {
+    case blogPost = "极客技术博客静默发布"
+    case siliconValleyKeynote = "硅谷线下 Keynote + 直播"
+    case globalMegaLaunch = "全球同步顶级发布会"
+
+    var id: String { rawValue }
+
+    var costUSD: Double {
+        switch self {
+        case .blogPost: return 0
+        case .siliconValleyKeynote: return 220_000
+        case .globalMegaLaunch: return 1_100_000
+        }
+    }
+
+    var hypeMultiplier: Double {
+        switch self {
+        case .blogPost: return 1.0
+        case .siliconValleyKeynote: return 1.45
+        case .globalMegaLaunch: return 2.15
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .blogPost: return "免费 · 稳健零翻车，主打开发者硬核口碑"
+        case .siliconValleyKeynote: return "$220K · 媒体与 VC 聚焦，曝光大幅提升"
+        case .globalMegaLaunch: return "$1.1M · 冲上全球热搜，估值与声望核爆"
+        }
+    }
+}
+
+enum ConferenceDemoStyle: String, Codable, CaseIterable, Identifiable {
+    case liveCoding = "现场 Live Coding 实时盲测"
+    case benchmarkRoast = "大屏实测跑分正面叫板 OpenAI"
+    case openSourceBomb = "当场甩出开源权重 + 免费试用"
+
+    var id: String { rawValue }
+
+    var summary: String {
+        switch self {
+        case .liveCoding: return "震撼度极高（+10 声望），但有 18% 概率现场 Bug 翻车"
+        case .benchmarkRoast: return "全网流量爆炸（用户 +40%），但会激怒头部竞争对手"
+        case .openSourceBomb: return "社区彻底沸腾（GitHub Stars 额外 +120%），适合拉满声望"
         }
     }
 }
@@ -196,8 +245,8 @@ struct ReleasedModel: Codable, Identifiable {
     let name: String
     let architecture: ModelArchitecture
     let scale: ParameterScale
-    let license: ReleaseLicense
-    let pricing: PricingTier
+    var license: ReleaseLicense
+    var pricing: PricingTier
     let eloScore: Int
     let releaseYear: Int
     let releaseMonth: Int

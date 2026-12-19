@@ -72,17 +72,17 @@ struct MarketEcosystemView: View {
     private var myReleasedModelsCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
-                Text("我方已发布模型矩阵")
-                    .font(.system(size: 14, weight: .bold))
+                Text("我方已发布模型矩阵（支持随时开源或发动价格战）")
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundColor(.white)
 
                 if engine.state.releasedModels.isEmpty {
-                    Text("尚未发布任何模型。完成首轮预训练后即可选择开源或闭源上线。")
+                    Text("尚未发布任何模型。完成首轮预训练后即可召开新闻发布会。")
                         .font(.system(size: 12))
                         .foregroundColor(TerminalTheme.textSecondary)
                 } else {
                     ForEach(engine.state.releasedModels) { model in
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 7) {
                             HStack {
                                 Text(model.name)
                                     .font(.system(size: 14, weight: .bold))
@@ -107,6 +107,40 @@ struct MarketEcosystemView: View {
                                 Text(String(format: "活跃 %.1fK", model.activeUsersK))
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundColor(TerminalTheme.textSecondary)
+                            }
+
+                            if model.license == .closedAPI {
+                                HStack(spacing: 8) {
+                                    Menu {
+                                        ForEach(PricingTier.allCases) { tier in
+                                            Button(tier.rawValue) {
+                                                engine.updateModelPricing(id: model.id, tier: tier)
+                                            }
+                                        }
+                                    } label: {
+                                        Text("调价：\(model.pricing.rawValue)")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundColor(TerminalTheme.accentAmber)
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 5)
+                                            .background(TerminalTheme.accentAmber.opacity(0.14))
+                                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                                    }
+
+                                    Spacer()
+
+                                    Button {
+                                        engine.openSourceExistingModel(id: model.id)
+                                    } label: {
+                                        Text("宣布彻底开源")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(TerminalTheme.accentGreen)
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 5)
+                                            .background(TerminalTheme.accentGreen.opacity(0.14))
+                                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                                    }
+                                }
                             }
                         }
                         .padding(10)

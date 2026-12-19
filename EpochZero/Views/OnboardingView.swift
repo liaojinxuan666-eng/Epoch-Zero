@@ -4,11 +4,13 @@ struct OnboardingView: View {
     @EnvironmentObject var engine: GameEngine
 
     @State private var step: Int = 0
+    @State private var era: StartEra = .preTransformer2017
     @State private var companyName: String = "DeepHorizon AI"
     @State private var founderName: String = "Lin"
     @State private var origin: FounderOrigin = .china
     @State private var background: FounderBackground = .bigTechResearcher
     @State private var hq: HQLocation = .siliconValley
+    @State private var focus: CompanyFocus = .generalAGI
     @State private var selectedTalents: Set<FounderTalent> = [.archIntuition, .computeAlchemist]
 
     private let randomCompanyNames = [
@@ -18,10 +20,9 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    TagPill(text: "2017.01 · TRANSFORMER 前夜", color: TerminalTheme.accentCyan)
+                    TagPill(text: era.rawValue, color: TerminalTheme.accentCyan)
                     Spacer()
                     Text("步骤 \(step + 1) / 3")
                         .font(.system(size: 12, design: .monospaced))
@@ -52,7 +53,6 @@ struct OnboardingView: View {
                 .padding(.bottom, 24)
             }
 
-            // Footer Navigation
             HStack(spacing: 12) {
                 if step > 0 {
                     Button {
@@ -75,16 +75,18 @@ struct OnboardingView: View {
                         let impact = UIImpactFeedbackGenerator(style: .heavy)
                         impact.impactOccurred()
                         engine.startNewGame(
+                            era: era,
                             companyName: companyName,
                             founderName: founderName,
                             origin: origin,
                             background: background,
                             hq: hq,
+                            focus: focus,
                             talents: Array(selectedTalents)
                         )
                     }
                 } label: {
-                    Text(step < 2 ? "下一步" : "2017年1月 · 正式创立公司")
+                    Text(step < 2 ? "下一步" : "\(era.startYear)年\(era.startMonth)月 · 创立公司")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(.black)
                         .frame(maxWidth: .infinity)
@@ -100,9 +102,39 @@ struct OnboardingView: View {
         }
     }
 
-    // MARK: - Step 1: Founder Identity & Background
     private var identityStep: some View {
         VStack(spacing: 14) {
+            GlassCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("选择开局历史节点")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(TerminalTheme.accentAmber)
+                    ForEach(StartEra.allCases) { item in
+                        Button {
+                            era = item
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.rawValue)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(.white)
+                                Text(item.summary)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(TerminalTheme.textSecondary)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(era == item ? TerminalTheme.accentAmber.opacity(0.18) : TerminalTheme.background)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9)
+                                    .stroke(era == item ? TerminalTheme.accentAmber : TerminalTheme.border, lineWidth: 1)
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                        }
+                    }
+                }
+            }
+
             GlassCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("公司与创始人命名")
@@ -211,49 +243,77 @@ struct OnboardingView: View {
         }
     }
 
-    // MARK: - Step 2: Company HQ Location
     private var locationStep: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("选择公司总部（可与出身地不同）")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(TerminalTheme.accentCyan)
-                Text("不同选址将直接影响薪资成本、VC 融资估值以及 2022 年后的芯片出口管制。")
-                    .font(.system(size: 12))
-                    .foregroundColor(TerminalTheme.textSecondary)
+        VStack(spacing: 14) {
+            GlassCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("选择公司总部（可与出身地不同）")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(TerminalTheme.accentCyan)
 
-                ForEach(HQLocation.allCases) { loc in
-                    Button {
-                        hq = loc
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(loc.rawValue)
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundColor(.white)
-                                Spacer()
-                                TagPill(text: String(format: "薪资 %.2fx", loc.salaryMultiplier), color: loc.salaryMultiplier > 1.2 ? TerminalTheme.accentAmber : TerminalTheme.accentGreen)
-                                TagPill(text: String(format: "VC %.2fx", loc.vcMultiplier), color: TerminalTheme.accentPurple)
+                    ForEach(HQLocation.allCases) { loc in
+                        Button {
+                            hq = loc
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(loc.rawValue)
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundColor(.white)
+                                    Spacer()
+                                    TagPill(text: String(format: "薪资 %.2fx", loc.salaryMultiplier), color: loc.salaryMultiplier > 1.2 ? TerminalTheme.accentAmber : TerminalTheme.accentGreen)
+                                    TagPill(text: String(format: "VC %.2fx", loc.vcMultiplier), color: TerminalTheme.accentPurple)
+                                }
+                                Text(loc.summary)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(TerminalTheme.textSecondary)
+                                    .multilineTextAlignment(.leading)
                             }
-                            Text(loc.summary)
-                                .font(.system(size: 12))
-                                .foregroundColor(TerminalTheme.textSecondary)
-                                .multilineTextAlignment(.leading)
+                            .padding(12)
+                            .background(hq == loc ? TerminalTheme.accentCyan.opacity(0.18) : TerminalTheme.background)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .stroke(hq == loc ? TerminalTheme.accentCyan : TerminalTheme.border, lineWidth: 1)
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
-                        .padding(12)
-                        .background(hq == loc ? TerminalTheme.accentCyan.opacity(0.18) : TerminalTheme.background)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(hq == loc ? TerminalTheme.accentCyan : TerminalTheme.border, lineWidth: 1)
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+            }
+
+            GlassCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("初始研发战略主线（局内随时可切换）")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(TerminalTheme.accentPurple)
+
+                    ForEach(CompanyFocus.allCases) { item in
+                        Button {
+                            focus = item
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.rawValue)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(.white)
+                                Text(item.bonusText)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(TerminalTheme.textSecondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(focus == item ? TerminalTheme.accentPurple.opacity(0.2) : TerminalTheme.background)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9)
+                                    .stroke(focus == item ? TerminalTheme.accentPurple : TerminalTheme.border, lineWidth: 1)
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                        }
                     }
                 }
             }
         }
     }
 
-    // MARK: - Step 3: Pick 2 Talents
     private var talentStep: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {

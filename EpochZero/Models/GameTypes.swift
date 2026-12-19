@@ -1,5 +1,110 @@
 import Foundation
 
+// MARK: - Starting Era Choice (默认 2017.01 Transformer 前夜，也支持自由选择节点)
+enum StartEra: String, Codable, CaseIterable, Identifiable {
+    case preTransformer2017 = "2017.01 · Transformer 前夜"
+    case gpt3Era2020 = "2020.06 · GPT-3 大模型元年"
+    case chatgptEve2022 = "2022.09 · ChatGPT 核爆前夕"
+
+    var id: String { rawValue }
+
+    var startYear: Int {
+        switch self {
+        case .preTransformer2017: return 2017
+        case .gpt3Era2020: return 2020
+        case .chatgptEve2022: return 2022
+        }
+    }
+
+    var startMonth: Int {
+        switch self {
+        case .preTransformer2017: return 1
+        case .gpt3Era2020: return 6
+        case .chatgptEve2022: return 9
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .preTransformer2017: return "推荐！从 LSTM 起步，5 个月后亲历 Transformer 论文引爆全行业"
+        case .gpt3Era2020: return "跳过早期探索，直接携带 Transformer 与 A100 进入百亿参数竞赛"
+        case .chatgptEve2022: return "高强度快节奏！开局 2 个月后直面 ChatGPT 核爆与芯片禁令"
+        }
+    }
+}
+
+// MARK: - Company Strategic Focus (可随时切换的研发战略方向)
+enum CompanyFocus: String, Codable, CaseIterable, Identifiable {
+    case generalAGI = "通用基座 AGI"
+    case codingAgent = "极致代码与 Agent"
+    case reasoningMath = "深度推理与科学"
+    case multimodalWorld = "多模态与世界模型"
+
+    var id: String { rawValue }
+
+    var bonusText: String {
+        switch self {
+        case .generalAGI: return "综合 Arena Elo 上限 +25，VC 估值最受青睐"
+        case .codingAgent: return "开发者付费与 API 收入 +22%，GitHub Stars 增长加快"
+        case .reasoningMath: return "强化学习与架构突破概率 +15%，学术声望增速翻倍"
+        case .multimodalWorld: return "发布会曝光热度 +30%，C 端用户增长 +25%"
+        }
+    }
+}
+
+// MARK: - Company Work Culture (公司文化与节奏)
+enum CompanyCulture: String, Codable, CaseIterable, Identifiable {
+    case hardcore996 = "极限冲刺 (996)"
+    case siliconBalanced = "硅谷工程师文化"
+    case openUtopia = "学术开源乌托邦"
+
+    var id: String { rawValue }
+
+    var speedMultiplier: Double {
+        switch self {
+        case .hardcore996: return 1.24
+        case .siliconBalanced: return 1.00
+        case .openUtopia: return 0.90
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .hardcore996: return "训练与研发速度 +24%，但每月有小概率流失疲劳员工"
+        case .siliconBalanced: return "研发效率与团队稳定度完美平衡，无额外副作用"
+        case .openUtopia: return "开源 Stars +25%、招聘费 -15%，但迭代节奏略慢"
+        }
+    }
+}
+
+// MARK: - Negotiation Types (谈判对象)
+enum NegotiationPartner: String, Codable, CaseIterable, Identifiable {
+    case tierOneVC = "顶级风投 (Sequoia / a16z)"
+    case cloudGiant = "云巨头战略投资 (Microsoft / Google / AWS)"
+    case sovereignFund = "主权与产业资本 (软银 / 中东主权基金)"
+    case nvidiaSupply = "NVIDIA 算力配额谈判"
+    case enterpriseDeal = "世界 500 强私有化大单谈判"
+
+    var id: String { rawValue }
+
+    var subtitle: String {
+        switch self {
+        case .tierOneVC: return "高估值溢价，但对股权稀释和业绩指标非常精明"
+        case .cloudGiant: return "除现金外附赠海量免费云算力额度，适合缺卡期"
+        case .sovereignFund: return "单笔资金体量最大，容忍度高，但需要高声望背书"
+        case .nvidiaSupply: return "直接找老黄团队谈批量 GPU 采购折扣，降低算力成本"
+        case .enterpriseDeal: return "向头部大企业推销年度私有化模型部署合约，快速回血现金"
+        }
+    }
+
+    var isFunding: Bool {
+        switch self {
+        case .tierOneVC, .cloudGiant, .sovereignFund: return true
+        default: return false
+        }
+    }
+}
+
 // MARK: - Founder Origin (国籍/成长背景)
 enum FounderOrigin: String, Codable, CaseIterable, Identifiable {
     case china = "中国"
@@ -73,7 +178,7 @@ enum FounderBackground: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .bigTechResearcher: return "前 Google Brain / FAIR 背景，初始声望高，科研速度 +15%"
         case .phdDropout: return "极致省钱、架构直觉敏锐，初期团队薪资 -20%，突破概率高"
-        case .serialFounder: return "自带 $1.8M 启动资金，融资估值 +20%，商业变现更快"
+        case .serialFounder: return "自带 $1.8M 启动资金，融资估值 +20%，谈判桌天然占优"
         case .openSourceLegend: return "自带 12k GitHub Stars，开源路线爆发力 +35%，极易吸引极客"
         }
     }
@@ -197,7 +302,7 @@ enum FounderTalent: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .archIntuition: return "模型训练上限 +8%，更低概率遭遇 Loss 发散炸梯"
         case .computeAlchemist: return "集群算力利用率 (MFU) +25%，显卡与电费成本 -20%"
-        case .visionaryPitcher: return "融资估值 +35%，新品发布会热度与曝光翻倍"
+        case .visionaryPitcher: return "融资谈判估值 +35%，全球发布会热度与曝光翻倍"
         case .productGod: return "C 端付费转化与 API 留存 +30%，月度收入显著提升"
         case .openSourceEvangelist: return "开源模型 Star 与社区贡献 +40%，附带免费数据飞轮"
         case .talentMagnet: return "招聘费用 -25%，从竞争对手挖角核心大牛成功率翻倍"
@@ -238,7 +343,6 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Relative training compute power (FP16/BF16 Tensor TFLOPS equivalent unit)
     var computeUnits: Double {
         switch self {
         case .gtx1080Ti: return 1.0

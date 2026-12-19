@@ -2,14 +2,15 @@ import SwiftUI
 
 struct CompanyHubView: View {
     @EnvironmentObject var engine: GameEngine
-    @State private var showFundingSheet = false
+    @State private var showNegotiationSheet = false
     @State private var showResetConfirm = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 profileCard
-                fundingCard
+                negotiationCard
+                strategyAndCultureCard
                 teamCard
                 settingsCard
             }
@@ -17,8 +18,8 @@ struct CompanyHubView: View {
             .padding(.vertical, 12)
         }
         .background(TerminalTheme.background)
-        .sheet(isPresented: $showFundingSheet) {
-            FundingSheet()
+        .sheet(isPresented: $showNegotiationSheet) {
+            NegotiationSheet()
                 .environmentObject(engine)
         }
         .confirmationDialog("确定要重置当前存档并重新开局吗？", isPresented: $showResetConfirm, titleVisibility: .visible) {
@@ -70,39 +71,103 @@ struct CompanyHubView: View {
         }
     }
 
-    private var fundingCard: some View {
+    private var negotiationCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("资本融资与股权", systemImage: "banknote.fill")
+                    Label("资本融资与商务谈判桌", systemImage: "handshake.fill")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(TerminalTheme.accentGreen)
                     Spacer()
                     TagPill(text: engine.state.fundingStage.title, color: TerminalTheme.accentGreen)
                 }
 
-                if let offer = engine.nextFundingOffer() {
-                    Text("下一轮目标：\(offer.stage.title)（预计融资 \(Formatters.currency(offer.raiseAmount))，稀释 \(Int(offer.dilution * 100))% 股权）")
-                        .font(.system(size: 12))
-                        .foregroundColor(TerminalTheme.textSecondary)
+                Text("支持 3 轮互动讨价还价：与红杉/a16z、微软/谷歌云巨头、主权基金谈估值与算力额度，或找 NVIDIA 压价、签 500 强私有化大单。")
+                    .font(.system(size: 12))
+                    .foregroundColor(TerminalTheme.textSecondary)
 
-                    Button {
-                        showFundingSheet = true
-                    } label: {
-                        Text(offer.eligible ? "接洽顶级 VC · 开启 \(offer.stage.title)" : "需行业声望 ≥ \(Int(offer.stage.minReputation))（当前 \(Int(engine.state.reputation))）")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(offer.eligible ? .black : TerminalTheme.textSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(offer.eligible ? TerminalTheme.accentGreen : TerminalTheme.background)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                if engine.state.gpuNegotiatedDiscount > 0 || engine.state.enterpriseContractMonthly > 0 {
+                    HStack(spacing: 8) {
+                        if engine.state.gpuNegotiatedDiscount > 0 {
+                            TagPill(text: "GPU折扣 -\(Int(engine.state.gpuNegotiatedDiscount * 100))%", color: TerminalTheme.accentCyan)
+                        }
+                        if engine.state.enterpriseContractMonthly > 0 {
+                            TagPill(text: "B端大单 \(Formatters.currency(engine.state.enterpriseContractMonthly))/月", color: TerminalTheme.accentGreen)
+                        }
                     }
-                    .disabled(!offer.eligible)
-                } else {
-                    Text("公司已完成 IPO 上市，资本弹药处于终局阶段。")
-                        .font(.system(size: 12))
-                        .foregroundColor(TerminalTheme.accentGreen)
                 }
+
+                Button {
+                    showNegotiationSheet = true
+                } label: {
+                    Text(engine.state.negotiationCooldownMonths > 0
+                         ? "谈判桌冷却中（剩余 \(engine.state.negotiationCooldownMonths) 个月）"
+                         : "进入谈判桌 · 发起融资 / 商务谈判")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(engine.state.negotiationCooldownMonths > 0 ? Color.gray : TerminalTheme.accentGreen)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+            }
+        }
+    }
+
+    private var strategyAndCultureCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("高自由度战略与公司文化（随时可调）")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(TerminalTheme.accentCyan)
+
+                Text("研发主线方向")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(TerminalTheme.textSecondary)
+
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    ForEach(CompanyFocus.allCases) { item in
+                        Button {
+                            engine.setCompanyFocus(item)
+                        } label: {
+                            Text(item.rawValue)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(engine.state.focus == item ? .black : .white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(engine.state.focus == item ? TerminalTheme.accentCyan : TerminalTheme.background)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+                Text(engine.state.focus.bonusText)
+                    .font(.system(size: 11))
+                    .foregroundColor(TerminalTheme.accentGreen)
+
+                Divider().background(TerminalTheme.border)
+
+                Text("团队工作文化")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(TerminalTheme.textSecondary)
+
+                HStack(spacing: 8) {
+                    ForEach(CompanyCulture.allCases) { cult in
+                        Button {
+                            engine.setCompanyCulture(cult)
+                        } label: {
+                            Text(cult.rawValue)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(engine.state.culture == cult ? .black : .white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(engine.state.culture == cult ? TerminalTheme.accentPurple : TerminalTheme.background)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+                Text(engine.state.culture.summary)
+                    .font(.system(size: 11))
+                    .foregroundColor(TerminalTheme.textSecondary)
             }
         }
     }
