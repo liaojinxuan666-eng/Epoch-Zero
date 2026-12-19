@@ -50,6 +50,15 @@ enum CompanyFocus: String, Codable, CaseIterable, Identifiable {
         case .multimodalWorld: return "发布会曝光热度 +30%，C 端用户增长 +25%"
         }
     }
+
+    var eloBonus: Int {
+        switch self {
+        case .generalAGI: return 25
+        case .codingAgent: return 10
+        case .reasoningMath: return 15
+        case .multimodalWorld: return 8
+        }
+    }
 }
 
 // MARK: - Company Work Culture (公司文化与节奏)
@@ -342,7 +351,6 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .a100: return 5
         case .h100: return 3
         case .b200: return 12
-        case .rubin: return 8
         case .rubin: return 3
         }
     }
@@ -413,7 +421,6 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .h100: return 16
         case .b200: return 12
         case .rubin: return 8
-        case .rubin: return 3
         }
     }
 

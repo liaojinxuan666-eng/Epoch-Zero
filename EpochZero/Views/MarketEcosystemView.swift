@@ -197,7 +197,7 @@ struct MarketEcosystemView: View {
                                 Image(systemName: "heart.fill")
                                     .font(.system(size: 10))
                                     .foregroundColor(TerminalTheme.accentRed)
-                                Text(Formatters.compactInt(post.likes))
+                                Text(Formatters.compactNumber(post.likes))
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundColor(TerminalTheme.textSecondary)
                             }

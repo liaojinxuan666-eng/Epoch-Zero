@@ -1134,7 +1134,7 @@ final class GameEngine: ObservableObject {
         if let boosts = event.competitorBoosts {
             for (compId, delta) in boosts {
                 if let idx = state.competitors.firstIndex(where: { $0.id == compId }) {
-                    state.competitors[idx].arenaElo += delta
+                    state.competitors[idx].arenaElo += Int(delta.rounded())
                     state.competitors[idx].isActive = true
                     state.competitors[idx].flagshipModel = state.competitors[idx].evolvedFlagship(year: state.year, month: state.month)
                 }
@@ -1344,14 +1344,14 @@ final class GameEngine: ObservableObject {
     // MARK: - Recruit Real-World Legend Talent (Hardcore Thresholds!)
     func availableLegends() -> [LegendTalent] {
         let hiredIds = Set(state.hiredLegends.map { $0.id })
-        return LegendTalent.allLegends.filter { legend in
+        return LegendTalent.roster().filter { legend in
             !hiredIds.contains(legend.id) && state.year >= legend.availableYear
         }
     }
 
     func recruitLegend(_ legend: LegendTalent) {
         guard !state.hiredLegends.contains(where: { $0.id == legend.id }) else { return }
-        let repReq = legend.minReputation + 8
+        let repReq: Double = min(85.0, 28.0 + Double(legend.eloBonus) * 1.1)
         guard state.reputation >= repReq else {
             showToast("声望不足！需要至少 \(Int(repReq)) 行业声望才能打动 \(legend.name)")
             return
@@ -1374,7 +1374,7 @@ final class GameEngine: ObservableObject {
             key: "legend_\(legend.id)",
             tag: "重磅加盟",
             headline: "业界震动：\(legend.name) 正式加盟 \(state.companyName)！",
-            detail: "\(legend.title)（原 \(legend.formerAffiliation)）确认入职！\(legend.perkSummary)",
+            detail: "\(legend.title)（原 \(legend.formerOrg)）确认入职！\(legend.signaturePerk)",
             isBreaking: true
         )
         postSocial(
@@ -1563,7 +1563,7 @@ final class GameEngine: ObservableObject {
         let finalElo = Int(rawElo.rounded())
 
         let baseRatio = min(0.96, max(0.32, Double(finalElo - 760) / 860.0))
-        let reasoningBoost = (job.architecture == .reasoningRL || postStrategy == .reasoningGRPO || state.focus == .reasoningScience) ? 0.11 : 0.0
+        let reasoningBoost = (job.architecture == .reasoningRL || postStrategy == .reasoningGRPO || state.focus == .reasoningMath) ? 0.11 : 0.0
         let codeBoost = (state.focus == .codingAgent || job.dataStrategy == .curatedCode) ? 0.08 : 0.0
         let harnessCodeBoost = Double(state.harnessLevel) * 0.032
 
@@ -2323,7 +2323,7 @@ final class GameEngine: ObservableObject {
         let finalElo = Int(rawElo.rounded())
 
         let baseRatio = min(0.96, max(0.32, Double(finalElo - 760) / 860.0))
-        let reasoningBoost = (job.architecture == .reasoningRL || postStrategy == .reasoningGRPO || state.focus == .reasoningScience) ? 0.11 : 0.0
+        let reasoningBoost = (job.architecture == .reasoningRL || postStrategy == .reasoningGRPO || state.focus == .reasoningMath) ? 0.11 : 0.0
         let codeBoost = (state.focus == .codingAgent || job.dataStrategy == .curatedCode) ? 0.08 : 0.0
         let harnessCodeBoost = Double(state.harnessLevel) * 0.032
         let guiBoost = job.multimodalModules.contains(.computerUseGUI) ? 0.06 : 0.0
