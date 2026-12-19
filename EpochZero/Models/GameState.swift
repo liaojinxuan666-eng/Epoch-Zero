@@ -29,6 +29,18 @@ struct GameState: Codable {
     var valuationHistory: [Double] = [4_000_000]
     var stocks: [MarketStock] = MarketStock.initialMarket()
 
+    // IPO & Public Capital Market State
+    var isPublicCompany: Bool = false
+    var ipoTicker: String = ""
+    var ipoExchange: StockExchange = .nasdaq
+    var companySharePrice: Double = 0.0
+    var companyLastShareChangePct: Double = 0.0
+    var ipoActionCooldownMonths: Int = 0
+
+    // Artificial Analysis (AA) Dynamic Benchmark Suite (Auto-upgrades on Saturation!)
+    var aaBenchmarkVersion: Int = 1
+    var aaBenchmarkBaseElo: Double = 750.0
+
     // AI Safety, Morale & Government Regulatory Metrics
     var safetyAlignment: Double = 60.0
     var regulatoryPressure: Double = 12.0
@@ -116,6 +128,18 @@ struct GameState: Codable {
 
     var dateString: String {
         String(format: "%d年%02d月", year, month)
+    }
+
+    var aaBenchmarkSuiteName: String {
+        switch aaBenchmarkVersion {
+        case 1: return "v1.0 · MMLU & HumanEval"
+        case 2: return "v2.0 · GPQA & SWE-bench"
+        case 3: return "v3.0 · HLE & ARC-AGI-2"
+        case 4: return "v4.0 · FrontierMath & OSWorld"
+        case 5: return "v5.0 · AutoScience & ARC-AGI-3"
+        case 6: return "v6.0 · AGI-Horizon Live"
+        default: return "v\(aaBenchmarkVersion).0 · ASI-Frontier Suite"
+        }
     }
 
     var totalTeamCount: Int {

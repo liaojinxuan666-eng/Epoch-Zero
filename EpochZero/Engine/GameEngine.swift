@@ -69,7 +69,7 @@ final class GameEngine: ObservableObject {
     @Published var toastMessage: String? = nil
 
     private let events: [HistoricalEvent]
-    private let saveKey = "epoch_zero_save_v9"
+    private let saveKey = "epoch_zero_save_v10"
 
     init() {
         self.events = DataLoader.loadHistoricalEvents()
@@ -116,7 +116,8 @@ final class GameEngine: ObservableObject {
         hq: HQLocation,
         focus: CompanyFocus,
         talents: [FounderTalent],
-        customStartingCash: Double
+        customStartingCash: Double,
+        startingTeamMultiplier: Int = 1
     ) {
         var fresh = GameState()
         fresh.isStarted = true
@@ -128,7 +129,7 @@ final class GameEngine: ObservableObject {
         fresh.background = background
         fresh.hq = hq
         fresh.focus = focus
-        fresh.talents = Array(talents.prefix(2))
+        fresh.talents = talents
 
         fresh.cash = max(100_000, customStartingCash)
         fresh.reputation = background.startingReputation
@@ -166,6 +167,18 @@ final class GameEngine: ObservableObject {
             fresh.researchers = 3
         } else if background == .openSourceLegend {
             fresh.infraEngineers = 2
+        }
+        let mult = max(1, startingTeamMultiplier)
+        if mult > 1 {
+            fresh.researchers *= mult
+            fresh.infraEngineers *= mult
+            fresh.productEngineers *= mult
+        }
+        if fresh.talents.contains(.alignmentSage) {
+            fresh.safetyAlignment = min(100, fresh.safetyAlignment + 20)
+        }
+        if fresh.talents.contains(.policyDiplomat) {
+            fresh.regulatoryPressure = max(0, fresh.regulatoryPressure - 8)
         }
 
         fresh.socialFeed = [
@@ -207,6 +220,7 @@ final class GameEngine: ObservableObject {
         if state.devDayCooldownMonths > 0 { state.devDayCooldownMonths -= 1 }
         if state.prCooldownMonths > 0 { state.prCooldownMonths -= 1 }
         if state.interviewCooldownMonths > 0 { state.interviewCooldownMonths -= 1 }
+        if state.ipoActionCooldownMonths > 0 { state.ipoActionCooldownMonths -= 1 }
         if state.vcBlacklistMonths > 0 { state.vcBlacklistMonths -= 1 }
         if state.nvidiaQuotaPenaltyMonths > 0 { state.nvidiaQuotaPenaltyMonths -= 1 }
         if state.apiSuspensionMonths > 0 { state.apiSuspensionMonths -= 1 }
@@ -245,7 +259,8 @@ final class GameEngine: ObservableObject {
             state.safetyAlignment = min(100, state.safetyAlignment + 1.0)
         }
         if state.bestPlayerElo >= 1180 {
-            let growth = state.safetyAlignment < 50 ? 3.0 : 1.5
+            var growth = state.safetyAlignment < 50 ? 3.0 : 1.5
+            if state.talents.contains(.policyDiplomat) { growth *= 0.65 }
             state.regulatoryPressure = min(100, state.regulatoryPressure + growth)
         }
 
@@ -282,6 +297,8 @@ final class GameEngine: ObservableObject {
         updateCompetitors()
         updateStockMarketAmbient()
         recalculateValuation()
+        checkAndRefreshAABenchmarks()
+        updatePublicCompanyStock()
 
         let triggeredHistorical = checkAndTriggerHistoricalEvents()
         if !triggeredHistorical {
@@ -1194,6 +1211,18 @@ final class GameEngine: ObservableObject {
             state.teamMorale = max(15, state.teamMorale - 10)
         case "dmca_takedown":
             state.teamMorale = max(15, state.teamMorale - 8)
+        case "sign_smr_ppa":
+            state.powerCapacityMW += 25.0
+        case "lead_safety_coalition":
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 30)
+            state.safetyAlignment = min(100, state.safetyAlignment + 15)
+        case "decentralized_open_push":
+            state.regulatoryPressure = min(100, state.regulatoryPressure + 20)
+        case "open_asi_commons":
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 20)
+            state.safetyAlignment = min(100, state.safetyAlignment + 12)
+        case "sprint_to_singularity":
+            state.regulatoryPressure = min(100, state.regulatoryPressure + 25)
         default:
             break
         }
@@ -2218,9 +2247,9 @@ final class GameEngine: ObservableObject {
         var entries: [AALeaderboardEntry] = state.competitors
             .filter { $0.isActive }
             .map { c in
-                let intel = min(99, max(20, Int((Double(c.arenaElo - 750) / 9.2).rounded())))
-                let coding = min(99, max(18, intel + (c.id == "anthropic" || c.id == "deepseek" ? 5 : (c.id == "openai" ? 3 : -2))))
-                let math = min(99, max(18, intel + (c.id == "openai" || c.id == "deepseek" || c.id == "google" ? 4 : -1)))
+                let intel = min(98, max(12, Int(((Double(c.arenaElo) - state.aaBenchmarkBaseElo) / 9.2).rounded())))
+                let coding = min(98, max(10, intel + (c.id == "anthropic" || c.id == "deepseek" ? 5 : (c.id == "openai" ? 3 : -2))))
+                let math = min(98, max(10, intel + (c.id == "openai" || c.id == "deepseek" || c.id == "google" ? 4 : -1)))
                 let speed: Double = {
                     switch c.id {
                     case "google": return 148.0
@@ -2263,11 +2292,13 @@ final class GameEngine: ObservableObject {
         // Include top 3 player models so player can compare multiple releases on AA board!
         for model in state.releasedModels.prefix(3) {
             let practicalElo = model.eloScore + state.harnessEloBonus
-            let intel = min(99, max(20, Int((Double(practicalElo - 750) / 9.2).rounded())))
+            let intel = min(98, max(12, Int(((Double(practicalElo) - state.aaBenchmarkBaseElo) / 9.2).rounded())))
             let codingBonus = state.unlockedTechs.contains(.mcpSandbox) ? 5 : 0
             let mathBonus = state.unlockedTechs.contains(.grpoFramework) ? 4 : 0
-            let coding = min(99, max(15, Int(model.benchmarks.sweBench.rounded()) + codingBonus))
-            let math = min(99, max(15, Int(model.benchmarks.mathScore.rounded()) + mathBonus))
+            let codingSpec = Int(((model.benchmarks.sweBench - 74.0) * 0.35).rounded())
+            let mathSpec = Int(((model.benchmarks.mathScore - 74.0) * 0.35).rounded())
+            let coding = min(98, max(10, intel + codingSpec + codingBonus))
+            let math = min(98, max(10, intel + mathSpec + mathBonus))
             let basePrice = model.license == .closedAPI ? model.pricing.blendedPricePer1M : 0.45
             let price = max(0.15, basePrice * state.inferenceCostMultiplier)
             entries.append(
@@ -2486,6 +2517,7 @@ final class GameEngine: ObservableObject {
 
         state.releasedModels.insert(released, at: 0)
         state.modelVault.removeAll { $0.id == vaulted.id }
+        checkAndRefreshAABenchmarks()
         activeReleaseVaultModel = nil
         showReleaseSheet = false
 
@@ -2519,13 +2551,15 @@ final class GameEngine: ObservableObject {
             showToast("宣发公关冷却中，还需 \(state.prCooldownMonths) 个月")
             return
         }
-        guard state.cash >= campaign.costUSD else {
+        let prCost = campaign.costUSD * (state.talents.contains(.viralMarketer) ? 0.70 : 1.0)
+        guard state.cash >= prCost else {
             showToast("现金不足，宣发造势需 \(Formatters.currency(campaign.costUSD))")
             return
         }
-        state.cash -= campaign.costUSD
+        state.cash -= prCost
         state.prCooldownMonths = 2
-        state.nextLaunchHypeBonus = min(1.8, state.nextLaunchHypeBonus + campaign.hypeBonus)
+        let prBoost = campaign.hypeBonus * (state.talents.contains(.viralMarketer) ? 1.40 : 1.0)
+        state.nextLaunchHypeBonus = min(2.2, state.nextLaunchHypeBonus + prBoost)
 
         switch campaign {
         case .arenaStealthTest:
@@ -2619,6 +2653,185 @@ final class GameEngine: ObservableObject {
         )
         save()
         showToast("专访播出引发热议！")
+    }
+
+
+    // MARK: - Artificial Analysis (AA) Dynamic Benchmark Refresh (Anti-Saturation)
+    func checkAndRefreshAABenchmarks() {
+        let compMax = state.competitors.filter { $0.isActive }.map { $0.arenaElo }.max() ?? 900
+        let topElo = max(compMax, state.bestPlayerElo)
+        var upgraded = false
+
+        while ((Double(topElo) - state.aaBenchmarkBaseElo) / 9.2) >= 93.0 {
+            state.aaBenchmarkVersion += 1
+            state.aaBenchmarkBaseElo += 185.0
+            upgraded = true
+        }
+
+        if upgraded {
+            addUniqueNews(
+                key: "aa_refresh_v\(state.aaBenchmarkVersion)",
+                tag: "AA 换题",
+                headline: "Artificial Analysis 宣布旧题库饱和，正式启用【\(state.aaBenchmarkSuiteName)】！",
+                detail: "由于头部大模型在旧基准上集体突破 93 分天花板，AA 榜单紧急上线全新超高难题库，全球模型排名与智力指数已重新标定洗牌！",
+                isBreaking: true
+            )
+            postSocial(
+                platform: .x,
+                handle: "@ArtificialAnlys",
+                content: "🚨 榜单公告：旧题库已经彻底被刷爆！我们正式上线全新高难基准 \(state.aaBenchmarkSuiteName)，所有模型得分已重新标定，真正拉开代差的时候到了！📊🔥",
+                likes: Int.random(in: 6500...28000),
+                tag: "#AA换题"
+            )
+        }
+    }
+
+    // MARK: - IPO & Public Company Capital Market Engine
+    var canGoIPO: Bool {
+        !state.isPublicCompany && state.valuation >= 500_000_000 && state.reputation >= 55 && state.founderEquity >= 0.16
+    }
+
+    func executeIPO(exchange: StockExchange, ticker: String, offerEquityPct: Double) {
+        guard !state.isPublicCompany else {
+            showToast("公司已完成上市！")
+            return
+        }
+        guard state.valuation >= 500_000_000 else {
+            showToast("估值未达标！IPO 上市需公司估值 ≥ $500M")
+            return
+        }
+        guard state.reputation >= 55 else {
+            showToast("声望不足！IPO 上市需行业声望 ≥ 55")
+            return
+        }
+        guard state.founderEquity > offerEquityPct + 0.05 else {
+            showToast("创始人持股不足，无法发行该比例新股")
+            return
+        }
+
+        let cleanTicker = ticker.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let finalTicker = cleanTicker.isEmpty ? String(state.companyName.prefix(4)).uppercased() : String(cleanTicker.prefix(5))
+        let sharkBonus = state.talents.contains(.wallStreetShark) ? 1.22 : 1.0
+        let ipoValuation = state.valuation * exchange.valuationMultiplier * sharkBonus
+        let proceeds = ipoValuation * offerEquityPct
+
+        state.cash += proceeds
+        state.founderEquity = max(0.05, state.founderEquity - offerEquityPct)
+        state.fundingStage = .ipo
+        state.isPublicCompany = true
+        state.ipoTicker = finalTicker
+        state.ipoExchange = exchange
+        state.valuation = ipoValuation * 1.18
+        state.companySharePrice = max(12.0, (state.valuation / 100_000_000.0) * 1.15)
+        state.companyLastShareChangePct = Double.random(in: 18.0...42.0)
+        state.reputation = min(100, state.reputation + 12)
+        if exchange == .hkex {
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 8)
+        }
+
+        addUniqueNews(
+            key: "ipo_bell_\(finalTicker)",
+            tag: "敲钟上市",
+            headline: "历史时刻！\(state.companyName) 正式在 \(exchange.rawValue) 挂牌上市（股票代码：\(finalTicker)）！",
+            detail: "本次 IPO 募资 \(Formatters.currency(proceeds))，首日开盘暴涨 +\(String(format: "%.1f%%", state.companyLastShareChangePct))，市值跃升至 \(Formatters.currency(state.valuation))！",
+            isBreaking: true
+        )
+        postSocial(
+            platform: .x,
+            handle: "@wallstreet_ai",
+            content: "🔔 $\(finalTicker) 刚刚在 \(exchange.shortCode) 敲钟上市！\(state.companyName) 首日狂飙 +\(String(format: "%.1f%%", state.companyLastShareChangePct))，AI 资本狂潮再创纪录！📈🚀",
+            likes: Int.random(in: 12000...48000),
+            tag: "#IPO上市"
+        )
+        save()
+        showToast("恭喜敲钟上市！募资 \(Formatters.currency(proceeds))")
+    }
+
+    func followOnOffering() {
+        guard state.isPublicCompany else { return }
+        guard state.ipoActionCooldownMonths == 0 else {
+            showToast("资本运作冷却中，还需 \(state.ipoActionCooldownMonths) 个月")
+            return
+        }
+        guard state.founderEquity >= 0.10 else {
+            showToast("创始人持股已低于 10%，董事会否决继续增发稀释")
+            return
+        }
+        let sharkBonus = state.talents.contains(.wallStreetShark) ? 1.15 : 1.0
+        let raise = state.valuation * 0.05 * sharkBonus
+        state.cash += raise
+        state.founderEquity = max(0.05, state.founderEquity - 0.05)
+        state.companySharePrice = max(2.0, state.companySharePrice * 0.93)
+        state.companyLastShareChangePct = -7.0
+        state.ipoActionCooldownMonths = 4
+        addUniqueNews(
+            key: "spo_\(state.totalMonthsPlayed)",
+            tag: "二级增发",
+            headline: "\(state.companyName) (\(state.ipoTicker)) 完成 5% 二级市场增发募资 \(Formatters.currency(raise))",
+            detail: "巨额弹药已到账用于算力与研发扩张，短线股价承压小幅回调 -7.0%。",
+            isBreaking: false
+        )
+        save()
+        showToast("增发成功，到账 \(Formatters.currency(raise))")
+    }
+
+    func executeStockBuyback(amountUSD: Double) {
+        guard state.isPublicCompany else { return }
+        guard state.ipoActionCooldownMonths == 0 else {
+            showToast("资本运作冷却中，还需 \(state.ipoActionCooldownMonths) 个月")
+            return
+        }
+        guard state.cash >= amountUSD else {
+            showToast("现金不足，回购需 \(Formatters.currency(amountUSD))")
+            return
+        }
+        state.cash -= amountUSD
+        let boostPct = min(0.18, max(0.06, (amountUSD / max(100_000_000, state.valuation)) * 1.4))
+        state.companySharePrice *= (1.0 + boostPct)
+        state.companyLastShareChangePct = boostPct * 100.0
+        state.valuation *= (1.0 + boostPct * 0.75)
+        state.founderEquity = min(0.95, state.founderEquity + min(0.04, amountUSD / max(100_000_000, state.valuation)))
+        state.reputation = min(100, state.reputation + 3)
+        state.ipoActionCooldownMonths = 3
+        addUniqueNews(
+            key: "buyback_\(state.totalMonthsPlayed)",
+            tag: "股票回购",
+            headline: "\(state.companyName) 宣布斥资 \(Formatters.currency(amountUSD)) 回购注销自家股票！",
+            detail: "华尔街强烈看多，\(state.ipoTicker) 股价大涨 +\(String(format: "%.1f%%", state.companyLastShareChangePct))，创始人持股比例回升。",
+            isBreaking: false
+        )
+        save()
+        showToast("回购完成！股价大涨 +\(String(format: "%.1f%%", state.companyLastShareChangePct))")
+    }
+
+    private func updatePublicCompanyStock() {
+        guard state.isPublicCompany else { return }
+        let targetPrice = max(5.0, state.valuation / 100_000_000.0)
+        let prev = max(1.0, state.companySharePrice)
+        let drift = (targetPrice - prev) / prev * 0.25
+        let vol = state.ipoExchange == .nasdaq ? 0.08 : 0.045
+        var change = drift + Double.random(in: -vol...vol)
+        if state.talents.contains(.wallStreetShark) { change += 0.015 }
+
+        if state.totalMonthsPlayed % 3 == 0 {
+            let beat = state.lastMonthlyRevenue > state.estimatedMonthlyBurn * 0.85
+            if beat {
+                change += 0.09
+                addUniqueNews(
+                    key: "earnings_beat_\(state.year)_\(state.month)",
+                    tag: "季度财报",
+                    headline: "\(state.companyName) (\(state.ipoTicker)) 季度财报超预期，盘后股价飙升！",
+                    detail: "强劲的 API 与产品月流水点燃华尔街信心，机构纷纷上调目标价。",
+                    isBreaking: false
+                )
+            } else {
+                change -= 0.05
+            }
+        }
+
+        change = min(0.28, max(-0.22, change))
+        state.companySharePrice = max(2.0, prev * (1.0 + change))
+        state.companyLastShareChangePct = change * 100.0
     }
 
 }

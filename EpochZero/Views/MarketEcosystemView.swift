@@ -47,6 +47,14 @@ struct MarketEcosystemView: View {
                         .foregroundColor(TerminalTheme.textSecondary)
                 }
 
+                HStack(spacing: 6) {
+                    TagPill(text: "题库 \(engine.state.aaBenchmarkSuiteName)", color: TerminalTheme.accentPurple)
+                    Spacer()
+                    Text("头部破 93 分自动换更难新题")
+                        .font(.system(size: 10))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                }
+
                 // AA Dimension Sort Tabs
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {

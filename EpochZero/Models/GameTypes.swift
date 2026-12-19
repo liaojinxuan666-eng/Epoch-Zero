@@ -285,7 +285,40 @@ enum HQLocation: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Founder Talents (主角双天赋)
+// MARK: - Stock Exchange for IPO
+enum StockExchange: String, Codable, CaseIterable, Identifiable {
+    case nasdaq = "纳斯达克 (NASDAQ)"
+    case nyse = "纽交所 (NYSE)"
+    case hkex = "港交所 (HKEX)"
+
+    var id: String { rawValue }
+
+    var shortCode: String {
+        switch self {
+        case .nasdaq: return "NASDAQ"
+        case .nyse: return "NYSE"
+        case .hkex: return "HKEX"
+        }
+    }
+
+    var valuationMultiplier: Double {
+        switch self {
+        case .nasdaq: return 1.15
+        case .nyse: return 1.05
+        case .hkex: return 1.00
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .nasdaq: return "全球科技股圣地：IPO 估值溢价 +15%，但股价波动更剧烈"
+        case .nyse: return "老牌机构云集：IPO 估值溢价 +5%，市值走势更稳健抗跌"
+        case .hkex: return "亚太科技金融枢纽：合规友好（监管压力 -8），吸引主权基金"
+        }
+    }
+}
+
+// MARK: - Founder Talents (12 项创始人核心天赋，可自由定制数量)
 enum FounderTalent: String, Codable, CaseIterable, Identifiable {
     case archIntuition = "架构直觉"
     case computeAlchemist = "算力魔术师"
@@ -293,6 +326,12 @@ enum FounderTalent: String, Codable, CaseIterable, Identifiable {
     case productGod = "产品教父"
     case openSourceEvangelist = "开源布道师"
     case talentMagnet = "挖人专家"
+    case policyDiplomat = "政商公关大师"
+    case siliconArchitect = "芯片架构狂人"
+    case multimodalPioneer = "多模态先驱"
+    case wallStreetShark = "华尔街操盘手"
+    case alignmentSage = "安全对齐宗师"
+    case viralMarketer = "宣发造势鬼才"
 
     var id: String { rawValue }
 
@@ -304,17 +343,29 @@ enum FounderTalent: String, Codable, CaseIterable, Identifiable {
         case .productGod: return "sparkles"
         case .openSourceEvangelist: return "star.circle.fill"
         case .talentMagnet: return "person.2.wave.2.fill"
+        case .policyDiplomat: return "building.columns.fill"
+        case .siliconArchitect: return "memorychip.fill"
+        case .multimodalPioneer: return "eye.circle.fill"
+        case .wallStreetShark: return "dollarsign.circle.fill"
+        case .alignmentSage: return "shield.checkered"
+        case .viralMarketer: return "megaphone.fill"
         }
     }
 
     var detail: String {
         switch self {
-        case .archIntuition: return "模型训练上限 +8%，更低概率遭遇 Loss 发散炸梯"
-        case .computeAlchemist: return "集群算力利用率 (MFU) +25%，显卡与电费成本 -20%"
-        case .visionaryPitcher: return "融资谈判估值 +35%，全球发布会热度与曝光翻倍"
-        case .productGod: return "C 端付费转化与 API 留存 +30%，月度收入显著提升"
-        case .openSourceEvangelist: return "开源模型 Star 与社区贡献 +40%，附带免费数据飞轮"
-        case .talentMagnet: return "招聘费用 -25%，从竞争对手挖角核心大牛成功率翻倍"
+        case .archIntuition: return "模型训练上限 +5%，更低概率遭遇 Loss 发散炸梯"
+        case .computeAlchemist: return "集群算力利用率 (MFU) +18%，显卡采购与电费 -15%"
+        case .visionaryPitcher: return "融资谈判估值 +25%，全球发布会曝光大幅提升"
+        case .productGod: return "C 端付费转化与 API 留存 +25%，月度收入显著提升"
+        case .openSourceEvangelist: return "开源模型 Star 与社区贡献 +40%，附带开源口碑飞轮"
+        case .talentMagnet: return "招聘与传奇科学家签字费 -20%，更容易组建梦之队"
+        case .policyDiplomat: return "政府监管压力增速降低，安全合规审计费用 -30%"
+        case .siliconArchitect: return "硬件技术与自研 ASIC 成本 -25%，流片成功率大幅提高"
+        case .multimodalPioneer: return "多模态研发成本 -30%，非 LLM 赛道模型收入额外 +20%"
+        case .wallStreetShark: return "IPO 募资与上市估值 +22%，二级市场市值表现更强势"
+        case .alignmentSage: return "开局安全对齐 +20，大幅降低 AI 失控事故触发概率"
+        case .viralMarketer: return "宣发造势与媒体专访热度 +40%，公关活动费用 -30%"
         }
     }
 }
@@ -328,6 +379,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
     case h100 = "NVIDIA H100 SXM"
     case b200 = "NVIDIA Blackwell B200"
     case rubin = "NVIDIA Vera Rubin R100"
+    case feynman = "NVIDIA Feynman F200"
 
     var id: String { rawValue }
 
@@ -340,6 +392,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .h100: return 2022
         case .b200: return 2024
         case .rubin: return 2026
+        case .feynman: return 2028
         }
     }
 
@@ -352,6 +405,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .h100: return 3
         case .b200: return 12
         case .rubin: return 3
+        case .feynman: return 6
         }
     }
 
@@ -364,6 +418,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .h100: return 55.0
         case .b200: return 140.0
         case .rubin: return 320.0
+        case .feynman: return 720.0
         }
     }
 
@@ -376,6 +431,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .h100: return 34_000
         case .b200: return 48_000
         case .rubin: return 72_000
+        case .feynman: return 108_000
         }
     }
 
@@ -388,12 +444,13 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .h100: return 450
         case .b200: return 750
         case .rubin: return 1_150
+        case .feynman: return 1_650
         }
     }
 
     var subjectToExportBan: Bool {
         switch self {
-        case .a100, .h100, .b200, .rubin: return true
+        case .a100, .h100, .b200, .rubin, .feynman: return true
         default: return false
         }
     }
@@ -408,6 +465,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .h100: return 0.00120
         case .b200: return 0.00200
         case .rubin: return 0.00320
+        case .feynman: return 0.00480
         }
     }
 
@@ -421,6 +479,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .h100: return 16
         case .b200: return 12
         case .rubin: return 8
+        case .feynman: return 6
         }
     }
 
@@ -433,6 +492,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .h100: return "80GB · FP8 核弹"
         case .b200: return "192GB · 百万卡时代"
         case .rubin: return "288GB HBM4 · 推理工厂"
+        case .feynman: return "512GB HBM4e · 硅光超算"
         }
     }
 }

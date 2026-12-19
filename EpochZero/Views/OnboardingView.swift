@@ -12,6 +12,8 @@ struct OnboardingView: View {
     @State private var hq: HQLocation = .siliconValley
     @State private var focus: CompanyFocus = .generalAGI
     @State private var selectedTalents: Set<FounderTalent> = [.archIntuition, .computeAlchemist]
+    @State private var talentLimit: Int = 2
+    @State private var startingTeamMultiplier: Int = 1
     @State private var customStartingCash: Double = 900_000
 
     private let randomCompanyNames = [
@@ -27,6 +29,20 @@ struct OnboardingView: View {
         ("沙盒 $100M", 100_000_000)
     ]
 
+    private let talentSlotPresets: [(label: String, count: Int)] = [
+        ("硬核 1", 1),
+        ("标准 2", 2),
+        ("进阶 3", 3),
+        ("天选 4", 4),
+        ("爽局 6", 6)
+    ]
+
+    private let teamPresets: [(label: String, mult: Int)] = [
+        ("极客小队 (1x)", 1),
+        ("明星班底 (2x)", 2),
+        ("豪门实验室 (4x)", 4)
+    ]
+
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
@@ -40,7 +56,7 @@ struct OnboardingView: View {
                 Text("EPOCH ZERO // 奇点纪元")
                     .font(.system(size: 24, weight: .black, design: .monospaced))
                     .foregroundColor(.white)
-                Text("真实 2017–2026 AI 行业历史 · 高自由度大模型创业模拟")
+                Text("真实 2017–2026 历史 + 2027+ 未来推演 · 高自由度 AI 创业模拟")
                     .font(.system(size: 13))
                     .foregroundColor(TerminalTheme.textSecondary)
             }
@@ -77,6 +93,7 @@ struct OnboardingView: View {
                     }
                 }
 
+                let readyToLaunch = selectedTalents.count == talentLimit
                 Button {
                     if step < 2 {
                         withAnimation { step += 1 }
@@ -92,7 +109,8 @@ struct OnboardingView: View {
                             hq: hq,
                             focus: focus,
                             talents: Array(selectedTalents),
-                            customStartingCash: customStartingCash
+                            customStartingCash: customStartingCash,
+                            startingTeamMultiplier: startingTeamMultiplier
                         )
                     }
                 } label: {
@@ -101,10 +119,10 @@ struct OnboardingView: View {
                         .foregroundColor(.black)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(step == 2 && selectedTalents.count != 2 ? Color.gray : TerminalTheme.accentCyan)
+                        .background(step == 2 && !readyToLaunch ? Color.gray : TerminalTheme.accentCyan)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .disabled(step == 2 && selectedTalents.count != 2)
+                .disabled(step == 2 && !readyToLaunch)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
@@ -114,173 +132,210 @@ struct OnboardingView: View {
 
     private var identityStep: some View {
         VStack(spacing: 14) {
-            GlassCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("选择开局历史节点")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(TerminalTheme.accentAmber)
-                    ForEach(StartEra.allCases) { item in
-                        Button {
-                            era = item
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.rawValue)
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundColor(.white)
-                                Text(item.summary)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(TerminalTheme.textSecondary)
-                                    .multilineTextAlignment(.leading)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
-                            .background(era == item ? TerminalTheme.accentAmber.opacity(0.18) : TerminalTheme.background)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9)
-                                    .stroke(era == item ? TerminalTheme.accentAmber : TerminalTheme.border, lineWidth: 1)
-                            )
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
+            eraCard
+            startingResourcesCard
+            namingCard
+            originCard
+            backgroundCard
+        }
+    }
+
+    private var eraCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("选择开局历史节点")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(TerminalTheme.accentAmber)
+                ForEach(StartEra.allCases) { item in
+                    Button {
+                        era = item
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.rawValue)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.white)
+                            Text(item.summary)
+                                .font(.system(size: 11))
+                                .foregroundColor(TerminalTheme.textSecondary)
+                                .multilineTextAlignment(.leading)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(era == item ? TerminalTheme.accentAmber.opacity(0.18) : TerminalTheme.background)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9)
+                                .stroke(era == item ? TerminalTheme.accentAmber : TerminalTheme.border, lineWidth: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
                 }
             }
+        }
+    }
 
-            // Free Custom Starting Cash Selector!
-            GlassCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("初始启动资金（自由定制难度）")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(TerminalTheme.accentGreen)
-                        Spacer()
-                        Text(Formatters.currency(customStartingCash))
-                            .font(.system(size: 15, weight: .black, design: .monospaced))
-                            .foregroundColor(TerminalTheme.accentGreen)
-                    }
+    private var startingResourcesCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("初始启动资金（自由定制难度）")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(TerminalTheme.accentGreen)
+                    Spacer()
+                    Text(Formatters.currency(customStartingCash))
+                        .font(.system(size: 15, weight: .black, design: .monospaced))
+                        .foregroundColor(TerminalTheme.accentGreen)
+                }
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(cashPresets, id: \.label) { preset in
-                                Button {
-                                    customStartingCash = preset.amount
-                                } label: {
-                                    Text(preset.label)
-                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                        .foregroundColor(customStartingCash == preset.amount ? .black : .white)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 7)
-                                        .background(customStartingCash == preset.amount ? TerminalTheme.accentGreen : TerminalTheme.background)
-                                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(cashPresets, id: \.label) { preset in
+                            Button {
+                                customStartingCash = preset.amount
+                            } label: {
+                                Text(preset.label)
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundColor(customStartingCash == preset.amount ? .black : .white)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .background(customStartingCash == preset.amount ? TerminalTheme.accentGreen : TerminalTheme.background)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
                             }
                         }
                     }
                 }
-            }
 
-            GlassCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("公司与创始人命名")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(TerminalTheme.accentCyan)
+                Divider().background(TerminalTheme.border)
 
-                    HStack {
-                        TextField("公司名称", text: $companyName)
-                            .padding(10)
-                            .background(TerminalTheme.background)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .foregroundColor(.white)
+                Text("初始研发团队规模")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(TerminalTheme.accentCyan)
 
+                HStack(spacing: 8) {
+                    ForEach(teamPresets, id: \.label) { preset in
                         Button {
-                            companyName = randomCompanyNames.randomElement() ?? "Apex AI"
+                            startingTeamMultiplier = preset.mult
                         } label: {
-                            Image(systemName: "dice.fill")
-                                .foregroundColor(TerminalTheme.accentCyan)
-                                .padding(10)
-                                .background(TerminalTheme.background)
+                            Text(preset.label)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(startingTeamMultiplier == preset.mult ? .black : .white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7)
+                                .background(startingTeamMultiplier == preset.mult ? TerminalTheme.accentCyan : TerminalTheme.background)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                     }
+                }
+            }
+        }
+    }
 
-                    TextField("创始人代号 / 姓名", text: $founderName)
+    private var namingCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("公司与创始人命名")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(TerminalTheme.accentCyan)
+
+                HStack {
+                    TextField("公司名称", text: $companyName)
                         .padding(10)
                         .background(TerminalTheme.background)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .foregroundColor(.white)
-                }
-            }
 
-            GlassCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("主角出身地（影响语料与初始人脉）")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(TerminalTheme.accentCyan)
-
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        ForEach(FounderOrigin.allCases) { item in
-                            Button {
-                                origin = item
-                            } label: {
-                                HStack {
-                                    Text(item.flag)
-                                    Text(item.rawValue)
-                                        .font(.system(size: 13, weight: .semibold))
-                                    Spacer()
-                                }
-                                .foregroundColor(.white)
-                                .padding(10)
-                                .background(origin == item ? TerminalTheme.accentCyan.opacity(0.22) : TerminalTheme.background)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .stroke(origin == item ? TerminalTheme.accentCyan : TerminalTheme.border, lineWidth: 1)
-                                )
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                            }
-                        }
+                    Button {
+                        companyName = randomCompanyNames.randomElement() ?? "Apex AI"
+                    } label: {
+                        Image(systemName: "dice.fill")
+                            .foregroundColor(TerminalTheme.accentCyan)
+                            .padding(10)
+                            .background(TerminalTheme.background)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
-
-                    Text(origin.bonusSummary)
-                        .font(.system(size: 12))
-                        .foregroundColor(TerminalTheme.accentGreen)
                 }
+
+                TextField("创始人代号 / 姓名", text: $founderName)
+                    .padding(10)
+                    .background(TerminalTheme.background)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .foregroundColor(.white)
             }
+        }
+    }
 
-            GlassCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("过往履历（决定初始声望与被动特长）")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(TerminalTheme.accentCyan)
+    private var originCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("主角出身地（影响语料与初始人脉）")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(TerminalTheme.accentCyan)
 
-                    ForEach(FounderBackground.allCases) { bg in
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    ForEach(FounderOrigin.allCases) { item in
                         Button {
-                            background = bg
-                            customStartingCash = bg.startingCash
+                            origin = item
                         } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Image(systemName: bg.icon)
-                                        .foregroundColor(TerminalTheme.accentCyan)
-                                    Text(bg.rawValue)
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundColor(.white)
-                                    Spacer()
-                                    Text("默认 \(Formatters.currency(bg.startingCash))")
-                                        .font(.system(size: 11, design: .monospaced))
-                                        .foregroundColor(TerminalTheme.textSecondary)
-                                }
-                                Text(bg.summary)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(TerminalTheme.textSecondary)
-                                    .multilineTextAlignment(.leading)
+                            HStack {
+                                Text(item.flag)
+                                Text(item.rawValue)
+                                    .font(.system(size: 13, weight: .semibold))
+                                Spacer()
                             }
-                            .padding(11)
-                            .background(background == bg ? TerminalTheme.accentCyan.opacity(0.18) : TerminalTheme.background)
+                            .foregroundColor(.white)
+                            .padding(10)
+                            .background(origin == item ? TerminalTheme.accentCyan.opacity(0.22) : TerminalTheme.background)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
-                                    .stroke(background == bg ? TerminalTheme.accentCyan : TerminalTheme.border, lineWidth: 1)
+                                    .stroke(origin == item ? TerminalTheme.accentCyan : TerminalTheme.border, lineWidth: 1)
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
+                    }
+                }
+
+                Text(origin.bonusSummary)
+                    .font(.system(size: 12))
+                    .foregroundColor(TerminalTheme.accentGreen)
+            }
+        }
+    }
+
+    private var backgroundCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("过往履历（决定初始声望与被动特长）")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(TerminalTheme.accentCyan)
+
+                ForEach(FounderBackground.allCases) { bg in
+                    Button {
+                        background = bg
+                        customStartingCash = bg.startingCash
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Image(systemName: bg.icon)
+                                    .foregroundColor(TerminalTheme.accentCyan)
+                                Text(bg.rawValue)
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(.white)
+                                Spacer()
+                                Text("默认 \(Formatters.currency(bg.startingCash))")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundColor(TerminalTheme.textSecondary)
+                            }
+                            Text(bg.summary)
+                                .font(.system(size: 12))
+                                .foregroundColor(TerminalTheme.textSecondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .padding(11)
+                        .background(background == bg ? TerminalTheme.accentCyan.opacity(0.18) : TerminalTheme.background)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(background == bg ? TerminalTheme.accentCyan : TerminalTheme.border, lineWidth: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                 }
             }
@@ -359,53 +414,86 @@ struct OnboardingView: View {
     }
 
     private var talentStep: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("选择 2 项创始人核心天赋")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(TerminalTheme.accentCyan)
-                    Spacer()
-                    TagPill(text: "已选 \(selectedTalents.count)/2", color: selectedTalents.count == 2 ? TerminalTheme.accentGreen : TerminalTheme.accentAmber)
-                }
+        VStack(spacing: 14) {
+            GlassCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("自定义可选天赋槽位数（自由度调节）")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(TerminalTheme.accentAmber)
 
-                ForEach(FounderTalent.allCases) { talent in
-                    let isSelected = selectedTalents.contains(talent)
-                    Button {
-                        if isSelected {
-                            selectedTalents.remove(talent)
-                        } else if selectedTalents.count < 2 {
-                            selectedTalents.insert(talent)
-                        }
-                    } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: talent.icon)
-                                .font(.system(size: 18))
-                                .foregroundColor(isSelected ? TerminalTheme.accentCyan : TerminalTheme.textSecondary)
-                                .frame(width: 26)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(talent.rawValue)
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(.white)
-                                Text(talent.detail)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(TerminalTheme.textSecondary)
-                                    .multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        ForEach(talentSlotPresets, id: \.label) { preset in
+                            Button {
+                                talentLimit = preset.count
+                                if selectedTalents.count > talentLimit {
+                                    selectedTalents = Set(Array(selectedTalents).prefix(talentLimit))
+                                }
+                            } label: {
+                                Text(preset.label)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(talentLimit == preset.count ? .black : .white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(talentLimit == preset.count ? TerminalTheme.accentAmber : TerminalTheme.background)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
                             }
-                            Spacer()
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundColor(isSelected ? TerminalTheme.accentCyan : TerminalTheme.textSecondary)
                         }
-                        .padding(12)
-                        .background(isSelected ? TerminalTheme.accentCyan.opacity(0.18) : TerminalTheme.background)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(isSelected ? TerminalTheme.accentCyan : TerminalTheme.border, lineWidth: 1)
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                 }
             }
+
+            GlassCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("从 12 项创始人天赋中任选 \(talentLimit) 项")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(TerminalTheme.accentCyan)
+                        Spacer()
+                        TagPill(text: "已选 \(selectedTalents.count)/\(talentLimit)", color: selectedTalents.count == talentLimit ? TerminalTheme.accentGreen : TerminalTheme.accentAmber)
+                    }
+
+                    ForEach(FounderTalent.allCases) { talent in
+                        talentRow(talent)
+                    }
+                }
+            }
+        }
+    }
+
+    private func talentRow(_ talent: FounderTalent) -> some View {
+        let isSelected = selectedTalents.contains(talent)
+        return Button {
+            if isSelected {
+                selectedTalents.remove(talent)
+            } else if selectedTalents.count < talentLimit {
+                selectedTalents.insert(talent)
+            }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: talent.icon)
+                    .font(.system(size: 18))
+                    .foregroundColor(isSelected ? TerminalTheme.accentCyan : TerminalTheme.textSecondary)
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(talent.rawValue)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                    Text(talent.detail)
+                        .font(.system(size: 12))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundColor(isSelected ? TerminalTheme.accentCyan : TerminalTheme.textSecondary)
+            }
+            .padding(12)
+            .background(isSelected ? TerminalTheme.accentCyan.opacity(0.18) : TerminalTheme.background)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(isSelected ? TerminalTheme.accentCyan : TerminalTheme.border, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
     }
 }

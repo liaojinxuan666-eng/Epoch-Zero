@@ -837,5 +837,219 @@
       "openai": 55,
       "deepseek": 45
     }
+  },
+  {
+    "id": "evt_2027_03_smr_grid_crisis",
+    "year": 2027,
+    "month": 3,
+    "headline": "2027 全球算力电力危机：多地数据中心限电，核电 SMR 成为巨头标配！",
+    "source": "未来推演 · 能源与算力快讯",
+    "summary": "随着百万卡集群全面上线，传统电网不堪重负。微软、Google 与 xAI 纷纷签下小型模块化核电 (SMR) 长期供电协议。",
+    "impactNote": "能源与电力成为 2027 年起的核心胜负手。",
+    "vcHypeDelta": 0.08,
+    "gpuPriceMultiplier": 1.15,
+    "competitorBoosts": {
+      "xai": 22,
+      "google": 20
+    },
+    "choices": [
+      {
+        "id": "sign_smr_ppa",
+        "title": "签署 $2.5M 核电优先购电协议",
+        "subtitle": "立刻获得 +25 MW 机房电力上限，ESG 声望 +6",
+        "cashDelta": -2500000,
+        "reputationDelta": 6,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.05
+      },
+      {
+        "id": "optimize_green_inference",
+        "title": "暂不买电，转向极致稀疏化与低功耗推理",
+        "subtitle": "省下现金，收获开源社区点赞（Stars +6000）",
+        "cashDelta": 0,
+        "reputationDelta": 2,
+        "starsDelta": 6000,
+        "researchersDelta": 0,
+        "hypeBonus": 0
+      }
+    ]
+  },
+  {
+    "id": "evt_2027_06_gpt7_gemini5_v5",
+    "year": 2027,
+    "month": 6,
+    "headline": "2027 仲夏旗舰潮：GPT-7 Horizon、Gemini 5 Ultra 与 DeepSeek-V5 三雄混战！",
+    "source": "未来推演 · Artificial Analysis",
+    "summary": "三大实验室在同月推出跨代旗舰，自主软件工程与长程推理全面逼近人类资深工程师，AA 榜单迎来剧烈洗牌。",
+    "impactNote": "顶级对手全面跃迁，旧题库迅速饱和。",
+    "vcHypeDelta": 0.25,
+    "competitorBoosts": {
+      "openai": 65,
+      "google": 60,
+      "deepseek": 58,
+      "anthropic": 50
+    }
+  },
+  {
+    "id": "evt_2027_10_ai_scientist_nature",
+    "year": 2027,
+    "month": 10,
+    "headline": "历史突破：全自主 AI 科学家独立提出新型高温超导候选材料登上 Nature！",
+    "source": "未来推演 · Nature",
+    "summary": "AI 首次在无人干预下完成文献综述、假设提出、分子模拟与实验方案设计，全球科研机构掀起 AI4Science 采购潮。",
+    "impactNote": "科学计算与深度推理赛道估值暴涨。",
+    "vcHypeDelta": 0.22,
+    "competitorBoosts": {
+      "google": 45,
+      "openai": 30
+    }
+  },
+  {
+    "id": "evt_2028_03_global_agi_treaty",
+    "year": 2028,
+    "month": 3,
+    "headline": "多国签署《全球前沿 AI 安全与算力审计条约》，万卡训练须实时报备！",
+    "source": "未来推演 · 国际科技治理峰会",
+    "summary": "面对能力跃迁，各国联合推出强制性红队测试与算力阈值监管，未达标实验室将被限制政府与金融大单。",
+    "impactNote": "合规与安全对齐的重要性上升到决定生死的高度。",
+    "vcHypeDelta": -0.06,
+    "choices": [
+      {
+        "id": "lead_safety_coalition",
+        "title": "出资 $3.5M 成为条约创始安全示范实验室",
+        "subtitle": "政府监管压力大幅归零 (-30)，安全对齐 +15，主流声望 +10",
+        "cashDelta": -3500000,
+        "reputationDelta": 10,
+        "starsDelta": 2000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.04
+      },
+      {
+        "id": "decentralized_open_push",
+        "title": "联合开源社区呼吁“算力民主化”抵制垄断",
+        "subtitle": "GitHub Stars +18000，但政府监管压力 +20",
+        "cashDelta": 0,
+        "reputationDelta": -4,
+        "starsDelta": 18000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.02
+      }
+    ]
+  },
+  {
+    "id": "evt_2028_06_feynman_gpu",
+    "year": 2028,
+    "month": 6,
+    "headline": "NVIDIA 正式量产 Feynman F200 硅光超算芯片，单卡算力突破 720 U！",
+    "source": "未来推演 · Computex / GTC",
+    "summary": "配备 512GB HBM4e 显存与片上硅光互联的 Feynman F200 上市，支持单机柜直接运行十万亿参数稀疏模型。",
+    "impactNote": "训练页已解锁 NVIDIA Feynman F200 采购！",
+    "vcHypeDelta": 0.16,
+    "gpuPriceMultiplier": 1.1,
+    "competitorBoosts": {
+      "xai": 45,
+      "openai": 40,
+      "meta": 38
+    }
+  },
+  {
+    "id": "evt_2028_09_humanoid_million",
+    "year": 2028,
+    "month": 9,
+    "headline": "具身智能奇点：全球人形机器人年出货量突破 100 万台，VLA 控脑供不应求！",
+    "source": "未来推演 · Bloomberg",
+    "summary": "工厂与家庭开始大规模部署通用人形机器人，具备物理世界规划能力的具身 VLA 模型授权费水涨船高。",
+    "impactNote": "非 LLM 具身 VLA 赛道与机器人 SDK 产品迎爆发期。",
+    "vcHypeDelta": 0.2,
+    "competitorBoosts": {
+      "meta": 35,
+      "google": 35,
+      "xai": 30
+    }
+  },
+  {
+    "id": "evt_2029_05_photonic_10gw",
+    "year": 2029,
+    "month": 5,
+    "headline": "全球首个 10GW 级硅光超级算力集群并网，Token 推理成本再降 80%！",
+    "source": "未来推演 · 半导体观察",
+    "summary": "全光交换与超大规模集群彻底打破带宽墙，实时视频生成与百万级并发 Agent 进入白菜价时代。",
+    "impactNote": "GPT-8 Orion、Gemini 6 Quantum 与 DeepSeek-V6 全面拉开差距。",
+    "vcHypeDelta": 0.24,
+    "competitorBoosts": {
+      "openai": 65,
+      "google": 65,
+      "deepseek": 60,
+      "anthropic": 55
+    }
+  },
+  {
+    "id": "evt_2029_11_wallstreet_repricing",
+    "year": 2029,
+    "month": 11,
+    "headline": "华尔街 AI 估值大洗牌：纯套壳公司批量出清，头部上市 AI 巨头强者恒强！",
+    "source": "未来推演 · Wall Street Journal",
+    "summary": "资本市场不再为没有护城河的套壳应用买单，但具备自研架构、算力中心与真实营收的 AI 独角兽获得历史级估值溢价。",
+    "impactNote": "IPO 上市与真实商业现金流成为分水岭。",
+    "vcHypeDelta": -0.1,
+    "competitorBoosts": {
+      "anthropic": 35,
+      "openai": 35
+    }
+  },
+  {
+    "id": "evt_2030_06_one_person_unicorn",
+    "year": 2030,
+    "month": 6,
+    "headline": "时代转折：首个“1 名人类 + 200 个 AI Agent”十亿美元独角兽诞生！",
+    "source": "未来推演 · TechCrunch",
+    "summary": "全自主编码、营销与客服 Agent 跑通商业闭环，传统企业软件股大幅承压，全球开发者蜂拥采购高可靠性 Agent 基座。",
+    "impactNote": "Agent Harness 与代码模型商业需求井喷。",
+    "vcHypeDelta": 0.26,
+    "competitorBoosts": {
+      "anthropic": 55,
+      "openai": 55,
+      "deepseek": 50
+    }
+  },
+  {
+    "id": "evt_2032_02_asi_eve_rsi",
+    "year": 2032,
+    "month": 2,
+    "headline": "超级智能前夜：递归自我改进 (RSI) 原型问世，人类站在文明分岔口！",
+    "source": "未来推演 · 全球紧急头条",
+    "summary": "顶尖实验室的内部模型开始自主编写下一代训练内核并提出新架构论文，全人类对超级智能的期待与敬畏达到顶点。",
+    "impactNote": "终极纪元开启！你的每一个战略选择都将载入史册。",
+    "vcHypeDelta": 0.35,
+    "competitorBoosts": {
+      "openai": 75,
+      "google": 75,
+      "anthropic": 68,
+      "deepseek": 68,
+      "xai": 60
+    },
+    "choices": [
+      {
+        "id": "open_asi_commons",
+        "title": "发起“开放超级智能联盟”，共享核心安全评测与权重",
+        "subtitle": "声望拉满 (+15)、Stars +50000、监管压力 -20",
+        "cashDelta": -5000000,
+        "reputationDelta": 15,
+        "starsDelta": 50000,
+        "researchersDelta": 3,
+        "hypeBonus": 0.15
+      },
+      {
+        "id": "sprint_to_singularity",
+        "title": "全速冲刺终极奇点：倾尽算力角逐全球第一超级智能！",
+        "subtitle": "VC 热度飙升 (+0.30)、声望 +8，但政府监管压力 +25",
+        "cashDelta": 0,
+        "reputationDelta": 8,
+        "starsDelta": 12000,
+        "researchersDelta": 2,
+        "hypeBonus": 0.3
+      }
+    ]
   }
 ]

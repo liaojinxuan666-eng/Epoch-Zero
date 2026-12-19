@@ -128,6 +128,35 @@ struct DashboardView: View {
                     }
                 }
 
+                if engine.state.isPublicCompany {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 5) {
+                                Text(engine.state.ipoTicker)
+                                    .font(.system(size: 13, weight: .black, design: .monospaced))
+                                    .foregroundColor(TerminalTheme.accentAmber)
+                                TagPill(text: "自家上市", color: TerminalTheme.accentAmber)
+                            }
+                            Text("\(engine.state.ipoExchange.shortCode) · \(engine.state.companyName)")
+                                .font(.system(size: 10))
+                                .foregroundColor(TerminalTheme.textSecondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(String(format: "$%.2f", engine.state.companySharePrice))
+                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                .foregroundColor(TerminalTheme.accentAmber)
+                            let up = engine.state.companyLastShareChangePct >= 0
+                            Text(String(format: "%@%.1f%%", up ? "+" : "", engine.state.companyLastShareChangePct))
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundColor(up ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
+                        }
+                    }
+                    .padding(8)
+                    .background(TerminalTheme.accentAmber.opacity(0.10))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
                 ForEach(engine.state.stocks) { stock in
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 1) {

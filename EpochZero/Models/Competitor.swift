@@ -18,6 +18,10 @@ struct Competitor: Codable, Identifiable {
         let ym = year * 100 + month
         switch id {
         case "openai":
+            if ym >= 203206 { return "GPT-10 Sovereign" }
+            if ym >= 203010 { return "GPT-9 Singularity" }
+            if ym >= 202906 { return "GPT-8 Orion" }
+            if ym >= 202804 { return "GPT-7.5 o6-Ultra" }
             if ym >= 202706 { return "GPT-7 Horizon" }
             if ym >= 202612 { return "GPT-6.3 Astra" }
             if ym >= 202609 { return "GPT-6 Astra" }
@@ -33,6 +37,10 @@ struct Competitor: Codable, Identifiable {
             return "OpenAI Gym / Early RL"
 
         case "google":
+            if ym >= 203206 { return "Gemini 8 Genesis" }
+            if ym >= 203010 { return "Gemini 7 Apex" }
+            if ym >= 202905 { return "Gemini 6 Quantum" }
+            if ym >= 202804 { return "Gemini 5.5 AlphaSci" }
             if ym >= 202706 { return "Gemini 5 Ultra" }
             if ym >= 202610 { return "Gemini 4 Carbon" }
             if ym >= 202602 { return "Gemini 3.1 Pro" }
@@ -44,6 +52,9 @@ struct Competitor: Codable, Identifiable {
             return "GNMT / AlphaGo"
 
         case "meta":
+            if ym >= 203105 { return "Meta Super-8" }
+            if ym >= 202909 { return "Meta Omni-7" }
+            if ym >= 202806 { return "Llama 6 World-1" }
             if ym >= 202706 { return "Muse Titan" }
             if ym >= 202611 { return "Meta Muse Ember" }
             if ym >= 202604 { return "Meta Muse Spark" }
@@ -55,6 +66,9 @@ struct Competitor: Codable, Identifiable {
             return "fastText / PyTorch"
 
         case "anthropic":
+            if ym >= 203104 { return "Claude 8 Aegis" }
+            if ym >= 202908 { return "Claude 7 Zenith" }
+            if ym >= 202805 { return "Claude 6.5 Sovereign" }
             if ym >= 202706 { return "Claude 6 Opus" }
             if ym >= 202611 { return "Claude Fable 5.2" }
             if ym >= 202606 { return "Claude Fable 5" }
@@ -65,6 +79,8 @@ struct Competitor: Codable, Identifiable {
             return "Claude 1 / Constitutional AI"
 
         case "mistral":
+            if ym >= 203003 { return "Mistral Sovereign 6" }
+            if ym >= 202806 { return "Mistral Apex 5" }
             if ym >= 202701 { return "Mistral Large 4" }
             if ym >= 202512 { return "Mistral Large 3" }
             if ym >= 202407 { return "Mistral Large 2" }
@@ -72,6 +88,9 @@ struct Competitor: Codable, Identifiable {
             return "Mistral 7B"
 
         case "xai":
+            if ym >= 203108 { return "Grok 8 Cosmos" }
+            if ym >= 203002 { return "Grok 7 Gigawatt" }
+            if ym >= 202807 { return "Grok 6 Truth" }
             if ym >= 202703 { return "Grok 5 Colossus" }
             if ym >= 202607 { return "Grok 4.5" }
             if ym >= 202502 { return "Grok 3" }
@@ -79,6 +98,9 @@ struct Competitor: Codable, Identifiable {
             return "Grok-1"
 
         case "deepseek":
+            if ym >= 203101 { return "DeepSeek-R4 Omega" }
+            if ym >= 202907 { return "DeepSeek-V6 Ultra" }
+            if ym >= 202804 { return "DeepSeek-V5.5 Pro" }
             if ym >= 202705 { return "DeepSeek-R2 / V5" }
             if ym >= 202612 { return "DeepSeek-V4.1-Flash" }
             if ym >= 202604 { return "DeepSeek-V4" }

@@ -5,6 +5,7 @@ struct CompanyHubView: View {
     @State private var showNegotiationSheet = false
     @State private var showDevDaySheet = false
     @State private var showPRMediaSheet = false
+    @State private var showIPOSheet = false
     @State private var showLegendSheet = false
     @State private var showResetConfirm = false
 
@@ -32,6 +33,10 @@ struct CompanyHubView: View {
         }
         .sheet(isPresented: $showPRMediaSheet) {
             PRMediaSheet()
+                .environmentObject(engine)
+        }
+        .sheet(isPresented: $showIPOSheet) {
+            IPOSheet()
                 .environmentObject(engine)
         }
         .sheet(isPresented: $showLegendSheet) {
@@ -169,6 +174,31 @@ struct CompanyHubView: View {
                     .foregroundColor(.black)
                     .padding(12)
                     .background(TerminalTheme.accentAmber)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+
+                Button {
+                    showIPOSheet = true
+                } label: {
+                    HStack {
+                        Image(systemName: "bell.and.waves.left.and.right.fill")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(engine.state.isPublicCompany
+                                 ? "上市公司市值管理（\(engine.state.ipoExchange.shortCode): \(engine.state.ipoTicker)）"
+                                 : "IPO 敲钟上市中心（估值 ≥ $500M 解锁）")
+                                .font(.system(size: 13, weight: .bold))
+                            Text(engine.state.isPublicCompany
+                                 ? "当前股价 \(String(format: "$%.2f", engine.state.companySharePrice)) · 支持二级增发与现金回购"
+                                 : (engine.canGoIPO ? "已满足上市条件！点击选择交易所并敲钟募资" : "当前估值 \(Formatters.currency(engine.state.valuation)) · 声望 \(Int(engine.state.reputation))/55"))
+                                .font(.system(size: 10))
+                                .opacity(0.85)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                    .foregroundColor(.black)
+                    .padding(12)
+                    .background(engine.state.isPublicCompany || engine.canGoIPO ? TerminalTheme.accentPurple : TerminalTheme.textSecondary)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
