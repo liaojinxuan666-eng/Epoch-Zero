@@ -1,0 +1,461 @@
+[
+  {
+    "id": "evt_2017_01_start",
+    "year": 2017,
+    "month": 1,
+    "headline": "AlphaGo Master 横扫人类棋坛 60 连胜",
+    "source": "DeepMind / 科技快讯",
+    "summary": "深度学习正在从学术象牙塔走向产业前夜。当前主流仍是 CNN 与 LSTM/RNN，但整个行业都在等待下一个底层范式突破。",
+    "impactNote": "初期 GPU 价格低廉，适合搭建团队、采购早期显卡并训练你的第一代基础模型。",
+    "vcHypeDelta": 0.05,
+    "gpuPriceMultiplier": 1.0
+  },
+  {
+    "id": "evt_2017_05_v100",
+    "year": 2017,
+    "month": 5,
+    "headline": "NVIDIA 发布 Tesla V100，首次引入 Tensor Core",
+    "source": "GTC 2017",
+    "summary": "黄仁勋发布基于 Volta 架构的 Tesla V100，深度学习矩阵运算吞吐量实现代际飞跃。",
+    "impactNote": "算力市场解锁 Tesla V100 显卡采购。",
+    "vcHypeDelta": 0.08,
+    "gpuPriceMultiplier": 1.05
+  },
+  {
+    "id": "evt_2017_06_transformer",
+    "year": 2017,
+    "month": 6,
+    "headline": "Google Brain 发表《Attention Is All You Need》",
+    "source": "arXiv / NeurIPS 2017",
+    "summary": "八位 Google 研究员提出完全抛弃循环结构的 Transformer 架构。自注意力机制可高度并行训练，为未来十年的大模型爆发埋下火种。",
+    "impactNote": "里程碑突破！全行业解锁【Transformer (Dense)】架构。",
+    "vcHypeDelta": 0.12,
+    "unlockArchitecture": "Transformer (Dense)",
+    "competitorBoosts": {
+      "google": 35,
+      "openai": 18
+    },
+    "choices": [
+      {
+        "id": "all_in_transformer",
+        "title": "立刻押注 Transformer 架构复现",
+        "subtitle": "投入 $120K 科研经费，抢占早期注意力机制红利（声望 +6）",
+        "cashDelta": -120000,
+        "reputationDelta": 6,
+        "starsDelta": 1500,
+        "researchersDelta": 0,
+        "hypeBonus": 0.05
+      },
+      {
+        "id": "wait_and_see",
+        "title": "先观望，稳健打磨现有业务",
+        "subtitle": "保留现金流，不额外支出",
+        "cashDelta": 0,
+        "reputationDelta": 0,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0
+      }
+    ]
+  },
+  {
+    "id": "evt_2018_06_gpt1",
+    "year": 2018,
+    "month": 6,
+    "headline": "OpenAI 发布 GPT-1：生成式预训练路线初现锋芒",
+    "source": "OpenAI Blog",
+    "summary": "OpenAI 使用 1.17 亿参数的 Decoder-only Transformer，在海量无标注文本上做自监督预训练，展示了惊人的迁移能力。",
+    "impactNote": "OpenAI 榜单得分跃升，行业开始重视生成式预训练。",
+    "vcHypeDelta": 0.10,
+    "competitorBoosts": {
+      "openai": 42
+    }
+  },
+  {
+    "id": "evt_2018_10_bert",
+    "year": 2018,
+    "month": 10,
+    "headline": "Google 开源 BERT，屠榜 11 项 NLP 基准测试",
+    "source": "Google AI",
+    "summary": "双向编码器 BERT 迅速成为全球工业界 NLP 标配，搜索、客服与信息抽取全面进入预训练时代。",
+    "impactNote": "Google DeepMind 声望大涨，NLP 商业需求上升。",
+    "vcHypeDelta": 0.12,
+    "competitorBoosts": {
+      "google": 48,
+      "meta": 22
+    }
+  },
+  {
+    "id": "evt_2019_02_gpt2",
+    "year": 2019,
+    "month": 2,
+    "headline": "OpenAI 发布 GPT-2 (1.5B)，以“太危险”为由暂缓完整开源",
+    "source": "OpenAI",
+    "summary": "GPT-2 展现出流畅的长文本生成能力，OpenAI 首次转向有限开放策略，在开源社区引发激烈争论。",
+    "impactNote": "开源与闭源路线之争正式打响。",
+    "vcHypeDelta": 0.15,
+    "competitorBoosts": {
+      "openai": 45
+    }
+  },
+  {
+    "id": "evt_2019_07_msft_openai",
+    "year": 2019,
+    "month": 7,
+    "headline": "微软宣布向 OpenAI 投资 10 亿美元，共建超算集群",
+    "source": "Bloomberg",
+    "summary": "OpenAI 转型“有限营利”结构并绑定 Azure 算力。AI 创业正式进入重资本、大集群时代。",
+    "impactNote": "VC 对基础模型关注度上升，OpenAI 估值与算力大幅扩张。",
+    "vcHypeDelta": 0.22,
+    "competitorBoosts": {
+      "openai": 38
+    }
+  },
+  {
+    "id": "evt_2020_05_a100",
+    "year": 2020,
+    "month": 5,
+    "headline": "NVIDIA 发布 Ampere 架构 A100 GPU",
+    "source": "NVIDIA GTC",
+    "summary": "新一代数据中心卡皇 A100 问世，成为接下来三年全球大模型预训练的绝对主力。",
+    "impactNote": "算力市场解锁 NVIDIA A100 80GB 采购。",
+    "vcHypeDelta": 0.12,
+    "gpuPriceMultiplier": 1.15
+  },
+  {
+    "id": "evt_2020_06_gpt3",
+    "year": 2020,
+    "month": 6,
+    "headline": "OpenAI 发布 GPT-3 (175B)：Scaling Law 震撼世界",
+    "source": "NeurIPS / OpenAI",
+    "summary": "1750 亿参数的 GPT-3 展现出上下文学习（In-Context Learning）涌现能力。OpenAI 决定完全闭源并开放商业 API。",
+    "impactNote": "大模型军备竞赛正式开幕！API 商业模式得到验证。",
+    "vcHypeDelta": 0.35,
+    "competitorBoosts": {
+      "openai": 85,
+      "google": 25
+    },
+    "choices": [
+      {
+        "id": "scale_up_now",
+        "title": "宣布追随 Scaling Law，启动大参数冲刺",
+        "subtitle": "提升资本市场预期（声望 +8），但需尽快扩充算力",
+        "cashDelta": 0,
+        "reputationDelta": 8,
+        "starsDelta": 1000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.1
+      },
+      {
+        "id": "focus_efficiency",
+        "title": "主打高效小模型与开源替代路线",
+        "subtitle": "吸引开源极客关注（GitHub Stars +6000）",
+        "cashDelta": 0,
+        "reputationDelta": 4,
+        "starsDelta": 6000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.05
+      }
+    ]
+  },
+  {
+    "id": "evt_2021_01_anthropic",
+    "year": 2021,
+    "month": 1,
+    "headline": "Dario Amodei 率队离开 OpenAI，创立 Anthropic",
+    "source": "TechCrunch",
+    "summary": "围绕 AI 安全与商业化节奏的分歧导致 OpenAI 核心研发出走，新对手 Anthropic 正式入局。",
+    "impactNote": "新竞争对手【Anthropic】加入榜单竞争，同时解锁【Transformer + RLHF】架构！",
+    "vcHypeDelta": 0.18,
+    "unlockArchitecture": "Transformer + RLHF",
+    "competitorBoosts": {
+      "anthropic": 35
+    }
+  },
+  {
+    "id": "evt_2021_06_copilot",
+    "year": 2021,
+    "month": 6,
+    "headline": "GitHub Copilot 发布，AI 编程率先跑通付费订阅",
+    "source": "GitHub / Microsoft",
+    "summary": "基于 Codex 的代码补全工具迅速风靡全球开发者社区，验证了垂直 AI SaaS 的强付费意愿。",
+    "impactNote": "AI 产品商业化转化率提升。",
+    "vcHypeDelta": 0.15,
+    "competitorBoosts": {
+      "openai": 25
+    }
+  },
+  {
+    "id": "evt_2022_03_h100",
+    "year": 2022,
+    "month": 3,
+    "headline": "NVIDIA 发布 Hopper 架构 H100，DeepMind 发表 Chinchilla 论文",
+    "source": "GTC / DeepMind",
+    "summary": "H100 带来 Transformer Engine 与 FP8 加速；同时 DeepMind 证明过去模型普遍训练不足，高质量数据与参数同样关键。",
+    "impactNote": "算力市场解锁 NVIDIA H100 SXM！",
+    "vcHypeDelta": 0.20,
+    "gpuPriceMultiplier": 1.25,
+    "competitorBoosts": {
+      "google": 40
+    }
+  },
+  {
+    "id": "evt_2022_08_sd",
+    "year": 2022,
+    "month": 8,
+    "headline": "Stability AI 开源 Stable Diffusion，生成式 AI 引爆大众视野",
+    "source": "GitHub / HuggingFace",
+    "summary": "消费级显卡即可运行的高清文生图模型彻底点燃开源社区，AIGC 概念开始席卷全球创投圈。",
+    "impactNote": "开源社区活跃度大增，VC 热度继续升温。",
+    "vcHypeDelta": 0.30
+  },
+  {
+    "id": "evt_2022_10_chipban",
+    "year": 2022,
+    "month": 10,
+    "headline": "美国商务部 BIS 升级高端 AI 芯片出口管制",
+    "source": "Reuters / BIS",
+    "summary": "A100、H100 等高端算力芯片对华出口受限。位于中国大陆的 AI 公司面临严重的算力溢价与供应链挑战，行业被迫押注架构优化与算力集群效率。",
+    "impactNote": "若总部位于北京/杭州，高端卡采购将触发溢价与受限状态。",
+    "vcHypeDelta": -0.05,
+    "gpuPriceMultiplier": 1.40,
+    "triggerChipBan": true
+  },
+  {
+    "id": "evt_2022_11_chatgpt",
+    "year": 2022,
+    "month": 11,
+    "headline": "核爆时刻：OpenAI 发布 ChatGPT，5 天突破百万用户！",
+    "source": "OpenAI / 全球头条",
+    "summary": "基于 GPT-3.5 与 RLHF 的对话产品一夜之间引爆全球互联网。Google 拉响“红色警报（Code Red）”，全球资本疯狂涌入生成式 AI，H100 瞬间一卡难求！",
+    "impactNote": "VC 融资热度暴涨！GPU 市场价格飙升至 1.85x，全行业进入百模大战时代。",
+    "vcHypeDelta": 1.35,
+    "gpuPriceMultiplier": 1.85,
+    "competitorBoosts": {
+      "openai": 95,
+      "anthropic": 35,
+      "google": 25
+    },
+    "choices": [
+      {
+        "id": "ride_the_wave",
+        "title": "立刻召开全网发布会，借势抢占心智",
+        "subtitle": "花费 $300K 营销费，大幅拉高声望（+14）与市场曝光",
+        "cashDelta": -300000,
+        "reputationDelta": 14,
+        "starsDelta": 8000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.25
+      },
+      {
+        "id": "hoard_compute",
+        "title": "低调把所有预算拿去抢算力、招人才",
+        "subtitle": "不花营销费，直接招入 2 名核心研究员",
+        "cashDelta": -150000,
+        "reputationDelta": 2,
+        "starsDelta": 0,
+        "researchersDelta": 2,
+        "hypeBonus": 0.05
+      }
+    ]
+  },
+  {
+    "id": "evt_2023_02_llama",
+    "year": 2023,
+    "month": 2,
+    "headline": "Meta 发布 LLaMA，权重泄漏意外点燃全球开源大模型革命",
+    "source": "Meta AI / 4chan / GitHub",
+    "summary": "Meta 原本仅向学界开放 LLaMA 权重，泄漏后全球开发者迅速打造出 Alpaca、llama.cpp 等生态，开源模型正式向闭源巨头发起挑战。",
+    "impactNote": "Meta AI 声望暴涨，开源路线获得强大社区加成。",
+    "vcHypeDelta": 0.25,
+    "competitorBoosts": {
+      "meta": 75
+    }
+  },
+  {
+    "id": "evt_2023_03_gpt4",
+    "year": 2023,
+    "month": 3,
+    "headline": "OpenAI 发布 GPT-4，多模态与复杂推理能力断层领先",
+    "source": "OpenAI",
+    "summary": "GPT-4 在律师资格考、奥数与代码任务中表现惊人，同时彻底不再公布参数规模与训练细节。Anthropic 同期推出 Claude 1。",
+    "impactNote": "行业天花板被再次拉高，OpenAI 与 Anthropic 强势领跑。",
+    "vcHypeDelta": 0.35,
+    "competitorBoosts": {
+      "openai": 85,
+      "anthropic": 60,
+      "google": 35
+    }
+  },
+  {
+    "id": "evt_2023_07_xai_llama2",
+    "year": 2023,
+    "month": 7,
+    "headline": "Elon Musk 创立 xAI，Meta 宣布 Llama 2 免费商用",
+    "source": "X / Meta",
+    "summary": "马斯克携重金与超算计划杀入战局，Meta 则放开 Llama 2 商用授权，Mistral 也已在巴黎崭露头角。",
+    "impactNote": "【Mistral AI】与【xAI】正式加入竞争格局！",
+    "vcHypeDelta": 0.20,
+    "competitorBoosts": {
+      "meta": 45,
+      "xai": 30,
+      "mistral": 35
+    }
+  },
+  {
+    "id": "evt_2023_11_openai_drama",
+    "year": 2023,
+    "month": 11,
+    "headline": "硅谷地震：OpenAI 董事会突袭罢免 Sam Altman！",
+    "source": "The Information / X",
+    "summary": "OpenAI 爆发史诗级宫斗，超过 95% 员工联名威胁辞职，五天后 Sam Altman 戏剧性回归。同时杭州的 DeepSeek 悄然发布首个开源模型。",
+    "impactNote": "接下来 3 个月内，从竞争对手挖角顶尖科学家成功率大幅提高！同时【DeepSeek】入局。",
+    "vcHypeDelta": 0.10,
+    "competitorBoosts": {
+      "anthropic": 45,
+      "deepseek": 30
+    },
+    "choices": [
+      {
+        "id": "poach_openai",
+        "title": "立刻开出天价 Offer 趁乱挖角 OpenAI 核心研究员！",
+        "subtitle": "花费 $600K 签字费，直接挖来 3 名顶级研究员（声望 +6）",
+        "cashDelta": -600000,
+        "reputationDelta": 6,
+        "starsDelta": 2000,
+        "researchersDelta": 3,
+        "hypeBonus": 0.05
+      },
+      {
+        "id": "pitch_enterprise",
+        "title": "向恐慌的企业客户推销自家稳定 API 替代方案",
+        "subtitle": "零风险抢走一波大客户现金流（+$450K，声望 +4）",
+        "cashDelta": 450000,
+        "reputationDelta": 4,
+        "starsDelta": 500,
+        "researchersDelta": 0,
+        "hypeBonus": 0
+      }
+    ]
+  },
+  {
+    "id": "evt_2023_12_mixtral_gemini",
+    "year": 2023,
+    "month": 12,
+    "headline": "Google 发布 Gemini 1.0，Mistral 开源 Mixtral 8x7B 掀翻 MoE 大门",
+    "source": "Google / Mistral AI",
+    "summary": "Mixtral 8x7B 证明稀疏混合专家（Sparse MoE）架构能用极低推理成本匹敌超大稠密模型，全行业迅速转向 MoE。",
+    "impactNote": "架构里程碑！解锁【Sparse MoE】架构。",
+    "vcHypeDelta": 0.22,
+    "unlockArchitecture": "Sparse MoE",
+    "competitorBoosts": {
+      "google": 65,
+      "mistral": 55
+    }
+  },
+  {
+    "id": "evt_2024_05_gpt4o_pricewar",
+    "year": 2024,
+    "month": 5,
+    "headline": "OpenAI 发布 GPT-4o，DeepSeek-V2 引爆全球 API 价格战",
+    "source": "OpenAI / DeepSeek",
+    "summary": "GPT-4o 带来原生多模态与免费开放策略；几乎同时，DeepSeek 凭借 MLA 架构将 API 价格打到百万 Token 仅 1 元，迫使各大厂集体降价。",
+    "impactNote": "闭源 API 利润率承压，算力效率与架构创新成为生死线。",
+    "vcHypeDelta": 0.15,
+    "gpuPriceMultiplier": 1.65,
+    "competitorBoosts": {
+      "openai": 55,
+      "deepseek": 65
+    }
+  },
+  {
+    "id": "evt_2024_06_claude35",
+    "year": 2024,
+    "month": 6,
+    "headline": "Anthropic 发布 Claude 3.5 Sonnet，血洗编程与 Agent 榜单",
+    "source": "Anthropic",
+    "summary": "Claude 3.5 Sonnet 以中杯价格打出了远超前代旗舰的代码与指令遵循能力，开发者集体倒戈。",
+    "impactNote": "Anthropic 榜单飙升，开发者对模型真实代码能力要求更苛刻。",
+    "vcHypeDelta": 0.18,
+    "competitorBoosts": {
+      "anthropic": 78
+    }
+  },
+  {
+    "id": "evt_2024_09_o1",
+    "year": 2024,
+    "month": 9,
+    "headline": "OpenAI 发布 o1-preview：开启“推理时计算”新 Scaling Law！",
+    "source": "OpenAI",
+    "summary": "预训练数据逐渐见顶之际，OpenAI 通过大规模强化学习训练模型在回答前进行深度思考链（Chain of Thought），数学与竞赛编程迎来跨越式突破。",
+    "impactNote": "终极范式解锁！【Reasoning RL (o1范式)】正式开放研发。",
+    "vcHypeDelta": 0.35,
+    "unlockArchitecture": "Reasoning RL (o1范式)",
+    "competitorBoosts": {
+      "openai": 75
+    }
+  },
+  {
+    "id": "evt_2024_12_b200_v3",
+    "year": 2024,
+    "month": 12,
+    "headline": "NVIDIA Blackwell B200 交付，DeepSeek-V3 以 557 万美元震动华尔街",
+    "source": "NVIDIA / DeepSeek",
+    "summary": "一方面十万卡 B200 集群拔地而起，另一方面 DeepSeek-V3 用极致的 FP8 混合精度与工程优化，以极低成本训出顶尖 671B MoE 模型。",
+    "impactNote": "算力市场解锁 NVIDIA Blackwell B200！",
+    "vcHypeDelta": 0.20,
+    "gpuPriceMultiplier": 1.50,
+    "competitorBoosts": {
+      "deepseek": 72,
+      "xai": 55
+    }
+  },
+  {
+    "id": "evt_2025_01_deepseek_r1",
+    "year": 2025,
+    "month": 1,
+    "headline": "DeepSeek-R1 开源引爆全球！MIT 协议复现 o1 级推理能力",
+    "source": "GitHub / Wall Street",
+    "summary": "DeepSeek 开源推理模型 R1 并公开纯强化学习技术报告，引发全球科技股剧烈震荡与开源推理大爆发。",
+    "impactNote": "开源模型与闭源旗舰差距几乎抹平，生态与产品体验进入决胜阶段。",
+    "vcHypeDelta": 0.25,
+    "gpuPriceMultiplier": 1.35,
+    "competitorBoosts": {
+      "deepseek": 85,
+      "meta": 35,
+      "google": 45
+    }
+  },
+  {
+    "id": "evt_2025_06_agent_era",
+    "year": 2025,
+    "month": 6,
+    "headline": "自主编程与全能 Agent 爆发：Gemini 2.5 Pro、Claude 4 与 o3 混战",
+    "source": "AI Arena",
+    "summary": "模型不再只是聊天框，而是能自主读写代码库、操作终端与浏览器的数字员工。百万上下文与长程推理成为标配。",
+    "impactNote": "顶尖对手全线突破 1400+ Arena Elo，终局冲刺开始。",
+    "vcHypeDelta": 0.30,
+    "competitorBoosts": {
+      "google": 70,
+      "anthropic": 65,
+      "openai": 65,
+      "xai": 50
+    }
+  },
+  {
+    "id": "evt_2026_01_agi_race",
+    "year": 2026,
+    "month": 1,
+    "headline": "2026 终局之战：全球实验室冲刺自主科研级 AGI",
+    "source": "Global AI Summit",
+    "summary": "算力集群突破百万卡级，AI 开始协助人类设计下一代芯片与算法。谁能率先登顶全球 Arena 第一并突破百亿美元估值，谁就将定义下一个时代。",
+    "impactNote": "达成 Arena Elo ≥ 1450 且估值突破 $50B，即可加冕“AGI 时代定义者”！",
+    "vcHypeDelta": 0.40,
+    "competitorBoosts": {
+      "openai": 50,
+      "google": 50,
+      "anthropic": 45,
+      "deepseek": 45
+    }
+  }
+]

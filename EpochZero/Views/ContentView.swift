@@ -1,0 +1,158 @@
+import SwiftUI
+
+struct ContentView: View {
+    @EnvironmentObject var engine: GameEngine
+    @State private var selectedTab: Int = 0
+
+    var body: some View {
+        ZStack {
+            TerminalTheme.background.ignoresSafeArea()
+
+            if !engine.state.isStarted {
+                OnboardingView()
+            } else {
+                mainGameShell
+            }
+
+            // Toast notification banner
+            if let toast = engine.toastMessage {
+                VStack {
+                    Text(toast)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(TerminalTheme.surfaceElevated)
+                        .overlay(
+                            Capsule().stroke(TerminalTheme.accentCyan.opacity(0.6), lineWidth: 1)
+                        )
+                        .clipShape(Capsule())
+                        .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+                        .padding(.top, 54)
+                    Spacer()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: engine.toastMessage)
+            }
+        }
+        .sheet(item: $engine.activeEventPopup) { event in
+            EventPopupView(event: event)
+                .environmentObject(engine)
+                .interactiveDismissDisabled(event.choices != nil && !(event.choices?.isEmpty ?? true))
+        }
+        .sheet(isPresented: $engine.showReleaseSheet) {
+            if let job = engine.state.pendingReleaseJob {
+                ReleaseModelSheet(job: job)
+                    .environmentObject(engine)
+                    .interactiveDismissDisabled(true)
+            }
+        }
+    }
+
+    private var mainGameShell: some View {
+        VStack(spacing: 0) {
+            topStatusBar
+
+            TabView(selection: $selectedTab) {
+                DashboardView()
+                    .tabItem {
+                        Label("总览", systemImage: "waveform.path.ecg")
+                    }
+                    .tag(0)
+
+                ResearchLabView()
+                    .tabItem {
+                        Label("研发", systemImage: "cpu")
+                    }
+                    .tag(1)
+
+                MarketEcosystemView()
+                    .tabItem {
+                        Label("榜单", systemImage: "trophy")
+                    }
+                    .tag(2)
+
+                CompanyHubView()
+                    .tabItem {
+                        Label("公司", systemImage: "building.2")
+                    }
+                    .tag(3)
+            }
+            .tint(TerminalTheme.accentCyan)
+        }
+        .alert("资金链断裂 · 公司破产", isPresented: .constant(engine.state.isBankrupt)) {
+            Button("重新开局", role: .destructive) {
+                engine.resetGame()
+            }
+        } message: {
+            Text("你的公司在 \(engine.state.dateString) 耗尽了所有现金流，倒在了通往 AGI 的路上。")
+        }
+        .alert("历史性突破 · AGI 时代定义者！", isPresented: .constant(engine.state.achievedAGI)) {
+            Button("继续自由经营") {
+                engine.state.achievedAGI = false
+                engine.save()
+            }
+        } message: {
+            Text("\(engine.state.companyName) 以 \(engine.state.bestPlayerElo) Arena 评分与 \(Formatters.currency(engine.state.valuation)) 估值登顶全球 AI 巅峰！")
+        }
+    }
+
+    private var topStatusBar: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(engine.state.dateString)
+                        .font(.system(size: 16, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                    TagPill(text: engine.state.hq.shortName, color: TerminalTheme.accentCyan)
+                    if engine.state.chipBanActive {
+                        TagPill(text: "禁令", color: TerminalTheme.accentRed)
+                    }
+                }
+                Text("\(engine.state.companyName) · 估值 \(Formatters.currency(engine.state.valuation))")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(TerminalTheme.textSecondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(Formatters.currency(engine.state.cash))
+                    .font(.system(size: 15, weight: .bold, design: .monospaced))
+                    .foregroundColor(engine.state.cash >= 0 ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
+                let netFlow = engine.state.lastMonthlyRevenue - engine.state.estimatedMonthlyBurn
+                Text("\(netFlow >= 0 ? "+" : "")\(Formatters.currency(netFlow))/月")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(netFlow >= 0 ? TerminalTheme.accentGreen.opacity(0.85) : TerminalTheme.accentAmber)
+            }
+
+            Button {
+                let impact = UIImpactFeedbackGenerator(style: .medium)
+                impact.impactOccurred()
+                engine.advanceMonth()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("下月")
+                        .font(.system(size: 13, weight: .bold))
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 11))
+                }
+                .foregroundColor(.black)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(TerminalTheme.accentCyan)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(TerminalTheme.surface)
+        .overlay(
+            Rectangle()
+                .frame(height: 1)
+                .foregroundColor(TerminalTheme.border),
+            alignment: .bottom
+        )
+    }
+}
