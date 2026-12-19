@@ -2,20 +2,96 @@ import SwiftUI
 
 struct MarketEcosystemView: View {
     @EnvironmentObject var engine: GameEngine
+    @State private var segment: Int = 0
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                arenaLeaderboardCard
-                myReleasedModelsCard
-                competitorIntelCard
+        VStack(spacing: 0) {
+            Picker("视图切换", selection: $segment) {
+                Text("天梯与跑分").tag(0)
+                Text("全网热议 (X / Reddit)").tag(1)
             }
+            .pickerStyle(.segmented)
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
+            .background(TerminalTheme.surface)
+
+            ScrollView {
+                VStack(spacing: 14) {
+                    if segment == 0 {
+                        arenaLeaderboardCard
+                        myReleasedModelsCard
+                        competitorIntelCard
+                    } else {
+                        socialFeedSection
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+            }
+            .background(TerminalTheme.background)
         }
-        .background(TerminalTheme.background)
     }
 
+    // MARK: - Social Media Comments Feed (X / Reddit / HN)
+    private var socialFeedSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            GlassCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("全网 AI 极客实时热议")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("聚合 X (Twitter)、r/LocalLLaMA、Hacker News 真实梗测与评价")
+                            .font(.system(size: 11))
+                            .foregroundColor(TerminalTheme.textSecondary)
+                    }
+                    Spacer()
+                    TagPill(text: "\(engine.state.socialFeed.count) 条", color: TerminalTheme.accentCyan)
+                }
+            }
+
+            ForEach(engine.state.socialFeed) { post in
+                GlassCard {
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack {
+                            TagPill(text: post.platform.rawValue, color: platformColor(post.platform))
+                            Text(post.handle)
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundColor(.white)
+                            Spacer()
+                            Text(String(format: "%d.%02d", post.year, post.month))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundColor(TerminalTheme.textSecondary)
+                        }
+                        Text(post.content)
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.92))
+                            .lineSpacing(3)
+                        HStack {
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 10))
+                                .foregroundColor(TerminalTheme.accentRed)
+                            Text(Formatters.compactNumber(post.likes))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(TerminalTheme.textSecondary)
+                            Spacer()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func platformColor(_ p: SocialPlatform) -> Color {
+        switch p {
+        case .x: return TerminalTheme.accentCyan
+        case .reddit: return TerminalTheme.accentAmber
+        case .hackerNews: return TerminalTheme.accentPurple
+        case .github: return TerminalTheme.accentGreen
+        }
+    }
+
+    // MARK: - Arena Leaderboard
     private var arenaLeaderboardCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
@@ -69,20 +145,21 @@ struct MarketEcosystemView: View {
         }
     }
 
+    // MARK: - Released Models & Online Benchmarks
     private var myReleasedModelsCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
-                Text("我方已发布模型矩阵（支持随时开源或发动价格战）")
+                Text("我方模型网上跑分 & 商业策略")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(.white)
 
                 if engine.state.releasedModels.isEmpty {
-                    Text("尚未发布任何模型。完成首轮预训练后即可召开新闻发布会。")
+                    Text("尚未发布任何模型。完成首轮预训练后即可召开新闻发布会并生成全网跑分。")
                         .font(.system(size: 12))
                         .foregroundColor(TerminalTheme.textSecondary)
                 } else {
                     ForEach(engine.state.releasedModels) { model in
-                        VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(model.name)
                                     .font(.system(size: 14, weight: .bold))
@@ -94,11 +171,19 @@ struct MarketEcosystemView: View {
                                     .font(.system(size: 13, weight: .bold, design: .monospaced))
                                     .foregroundColor(TerminalTheme.accentCyan)
                             }
+
+                            // 5-Metric Online Benchmark Bar
+                            let b = model.benchmarks
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                                benchPill("MMLU-Pro", String(format: "%.1f%%", b.mmluPro))
+                                benchPill("SWE-bench", String(format: "%.1f%%", b.sweBench))
+                                benchPill("MATH", String(format: "%.1f%%", b.mathAime))
+                                benchPill("GPQA", String(format: "%.1f%%", b.gpqaDiamond))
+                                benchPill("🍓草莓测试", b.passesStrawberryTest ? "PASS ✅" : "FAIL ❌")
+                                benchPill("月流水", Formatters.currency(model.monthlyRevenue))
+                            }
+
                             HStack {
-                                Text("月流水 \(Formatters.currency(model.monthlyRevenue))")
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(TerminalTheme.accentGreen)
-                                Spacer()
                                 if model.githubStars > 0 {
                                     Text("★ \(Formatters.compactNumber(model.githubStars))")
                                         .font(.system(size: 11, design: .monospaced))
@@ -107,10 +192,8 @@ struct MarketEcosystemView: View {
                                 Text(String(format: "活跃 %.1fK", model.activeUsersK))
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundColor(TerminalTheme.textSecondary)
-                            }
-
-                            if model.license == .closedAPI {
-                                HStack(spacing: 8) {
+                                Spacer()
+                                if model.license == .closedAPI {
                                     Menu {
                                         ForEach(PricingTier.allCases) { tier in
                                             Button(tier.rawValue) {
@@ -118,27 +201,25 @@ struct MarketEcosystemView: View {
                                             }
                                         }
                                     } label: {
-                                        Text("调价：\(model.pricing.rawValue)")
+                                        Text("调价")
                                             .font(.system(size: 11, weight: .semibold))
                                             .foregroundColor(TerminalTheme.accentAmber)
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 5)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
                                             .background(TerminalTheme.accentAmber.opacity(0.14))
-                                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
                                     }
-
-                                    Spacer()
 
                                     Button {
                                         engine.openSourceExistingModel(id: model.id)
                                     } label: {
-                                        Text("宣布彻底开源")
+                                        Text("一键开源")
                                             .font(.system(size: 11, weight: .bold))
                                             .foregroundColor(TerminalTheme.accentGreen)
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 5)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
                                             .background(TerminalTheme.accentGreen.opacity(0.14))
-                                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
                                     }
                                 }
                             }
@@ -152,6 +233,23 @@ struct MarketEcosystemView: View {
         }
     }
 
+    private func benchPill(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label)
+                .font(.system(size: 9))
+                .foregroundColor(TerminalTheme.textSecondary)
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundColor(.white)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
+        .background(TerminalTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+    }
+
+    // MARK: - Competitor Intel
     private var competitorIntelCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {

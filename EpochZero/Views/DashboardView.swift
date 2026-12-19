@@ -8,6 +8,7 @@ struct DashboardView: View {
             VStack(spacing: 12) {
                 kpiGrid
                 activeTrainingCard
+                stockTickerCard
                 valuationSparklineCard
                 newsFeedSection
             }
@@ -108,6 +109,75 @@ struct DashboardView: View {
                     Text("集群当前处于闲置状态。前往【研发】标签启动新模型预训练，抢占行业窗口期。")
                         .font(.system(size: 12))
                         .foregroundColor(TerminalTheme.textSecondary)
+                }
+            }
+        }
+    }
+
+    // MARK: - Live AI Tech Stock Ticker (Reacts to Real Historical News!)
+    private var stockTickerCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Label("AI 科技股实时行情（受新闻影响）", systemImage: "chart.bar.xaxis")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    if engine.state.totalStockPortfolioValue > 0 {
+                        TagPill(text: "持仓 \(Formatters.currency(engine.state.totalStockPortfolioValue))", color: TerminalTheme.accentGreen)
+                    }
+                }
+
+                ForEach(engine.state.stocks) { stock in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(stock.ticker)
+                                .font(.system(size: 13, weight: .black, design: .monospaced))
+                                .foregroundColor(.white)
+                            Text(stock.sharesOwned > 0 ? "持仓 \(Formatters.currency(stock.positionValue))" : stock.name)
+                                .font(.system(size: 10))
+                                .foregroundColor(stock.sharesOwned > 0 ? TerminalTheme.accentCyan : TerminalTheme.textSecondary)
+                        }
+
+                        Spacer()
+
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(String(format: "$%.2f", stock.price))
+                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                .foregroundColor(.white)
+                            let up = stock.lastChangePct >= 0
+                            Text(String(format: "%@%.1f%%", up ? "+" : "", stock.lastChangePct))
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundColor(up ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
+                        }
+
+                        Button {
+                            engine.buyStock(ticker: stock.ticker, amountUSD: 250_000)
+                        } label: {
+                            Text("买$250K")
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundColor(.black)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 5)
+                                .background(TerminalTheme.accentGreen)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+
+                        if stock.sharesOwned > 0 {
+                            Button {
+                                engine.sellAllStock(ticker: stock.ticker)
+                            } label: {
+                                Text("清仓")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 5)
+                                    .background(TerminalTheme.accentRed)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
                 }
             }
         }

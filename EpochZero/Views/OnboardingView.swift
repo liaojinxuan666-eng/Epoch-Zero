@@ -12,10 +12,19 @@ struct OnboardingView: View {
     @State private var hq: HQLocation = .siliconValley
     @State private var focus: CompanyFocus = .generalAGI
     @State private var selectedTalents: Set<FounderTalent> = [.archIntuition, .computeAlchemist]
+    @State private var customStartingCash: Double = 900_000
 
     private let randomCompanyNames = [
         "DeepHorizon AI", "TensorCraft", "Singularity Labs",
         "Vortex Intelligence", "OpenMind Labs", "Aether Compute", "NeuralForge"
+    ]
+
+    private let cashPresets: [(label: String, amount: Double)] = [
+        ("车库 $200K", 200_000),
+        ("天使 $1M", 1_000_000),
+        ("明星 $5M", 5_000_000),
+        ("财阀 $20M", 20_000_000),
+        ("沙盒 $100M", 100_000_000)
     ]
 
     var body: some View {
@@ -82,7 +91,8 @@ struct OnboardingView: View {
                             background: background,
                             hq: hq,
                             focus: focus,
-                            talents: Array(selectedTalents)
+                            talents: Array(selectedTalents),
+                            customStartingCash: customStartingCash
                         )
                     }
                 } label: {
@@ -130,6 +140,39 @@ struct OnboardingView: View {
                                     .stroke(era == item ? TerminalTheme.accentAmber : TerminalTheme.border, lineWidth: 1)
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 9))
+                        }
+                    }
+                }
+            }
+
+            // Free Custom Starting Cash Selector!
+            GlassCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("初始启动资金（自由定制难度）")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(TerminalTheme.accentGreen)
+                        Spacer()
+                        Text(Formatters.currency(customStartingCash))
+                            .font(.system(size: 15, weight: .black, design: .monospaced))
+                            .foregroundColor(TerminalTheme.accentGreen)
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(cashPresets, id: \.label) { preset in
+                                Button {
+                                    customStartingCash = preset.amount
+                                } label: {
+                                    Text(preset.label)
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundColor(customStartingCash == preset.amount ? .black : .white)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 7)
+                                        .background(customStartingCash == preset.amount ? TerminalTheme.accentGreen : TerminalTheme.background)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                }
+                            }
                         }
                     }
                 }
@@ -204,13 +247,14 @@ struct OnboardingView: View {
 
             GlassCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("过往履历（决定初始资金、声望与特长）")
+                    Text("过往履历（决定初始声望与被动特长）")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(TerminalTheme.accentCyan)
 
                     ForEach(FounderBackground.allCases) { bg in
                         Button {
                             background = bg
+                            customStartingCash = bg.startingCash
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
@@ -220,9 +264,9 @@ struct OnboardingView: View {
                                         .font(.system(size: 14, weight: .bold))
                                         .foregroundColor(.white)
                                     Spacer()
-                                    Text(Formatters.currency(bg.startingCash))
-                                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                        .foregroundColor(TerminalTheme.accentGreen)
+                                    Text("默认 \(Formatters.currency(bg.startingCash))")
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundColor(TerminalTheme.textSecondary)
                                 }
                                 Text(bg.summary)
                                     .font(.system(size: 12))

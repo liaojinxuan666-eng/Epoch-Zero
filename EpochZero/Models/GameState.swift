@@ -19,7 +19,7 @@ struct GameState: Codable {
     var month: Int = 1
     var totalMonthsPlayed: Int = 0
 
-    // Financials
+    // Financials & Stock Market
     var cash: Double = 900_000
     var valuation: Double = 4_000_000
     var founderEquity: Double = 1.0
@@ -27,33 +27,41 @@ struct GameState: Codable {
     var lastMonthlyRevenue: Double = 0
     var lastMonthlyExpense: Double = 0
     var valuationHistory: [Double] = [4_000_000]
+    var stocks: [MarketStock] = MarketStock.initialMarket()
 
-    // Negotiation & Strategic Buffs
-    var gpuNegotiatedDiscount: Double = 0.0 // e.g., 0.15 = 15% off NVIDIA GPUs
-    var freeCloudCreditsUnits: Double = 0.0 // Bonus free cloud compute from Cloud Giant deal
-    var enterpriseContractMonthly: Double = 0.0 // Recurring B2B enterprise contracts won via negotiation
+    // AI Safety & Government Regulatory Metrics
+    var safetyAlignment: Double = 60.0       // 0-100: prevents rogue AI incidents
+    var regulatoryPressure: Double = 12.0    // 0-100: high pressure triggers government crackdowns
+
+    // Negotiation, DevDay & Strategic Buffs
+    var gpuNegotiatedDiscount: Double = 0.0
+    var freeCloudCreditsUnits: Double = 0.0
+    var enterpriseContractMonthly: Double = 0.0
     var negotiationCooldownMonths: Int = 0
+    var devDayCooldownMonths: Int = 0
 
-    // Custom Self-Developed ASIC Chip (Break free from NVIDIA & Export Ban!)
-    var asicResearchProgress: Double = 0.0 // 0.0 to 1.0
+    // Custom Self-Developed ASIC Chip
+    var asicResearchProgress: Double = 0.0
     var hasCustomASIC: Bool = false
 
-    // Team
+    // Team & Real-World Legend Talents
     var researchers: Int = 2
     var infraEngineers: Int = 1
     var productEngineers: Int = 1
     var starScientists: Int = 0
+    var hiredLegends: [LegendTalent] = []
 
     // Compute Cluster
     var gpuInventory: [String: Int] = [GPUType.gtx1080Ti.rawValue: 4]
     var cloudRentedUnits: Double = 0
     var chipBanActive: Bool = false
 
-    // Ecosystem & Market
+    // Ecosystem, Social Feed & Market
     var reputation: Double = 20
     var githubStars: Int = 2_000
     var vcHypeIndex: Double = 1.0
     var gpuMarketPriceMultiplier: Double = 1.0
+    var socialFeed: [SocialPost] = []
 
     // Tech & Models
     var unlockedArchitectures: [ModelArchitecture] = [.lstm]
@@ -76,7 +84,11 @@ struct GameState: Codable {
     }
 
     var totalTeamCount: Int {
-        researchers + infraEngineers + productEngineers + starScientists
+        researchers + infraEngineers + productEngineers + starScientists + hiredLegends.count
+    }
+
+    var totalStockPortfolioValue: Double {
+        stocks.reduce(0.0) { $0 + $1.positionValue }
     }
 
     var totalOwnedCompute: Double {
@@ -88,12 +100,24 @@ struct GameState: Codable {
         return total
     }
 
+    var legendComputeBonus: Double {
+        hiredLegends.reduce(1.0) { $0 + $1.computeEfficiencyBonus }
+    }
+
+    var legendEloBonus: Int {
+        hiredLegends.reduce(0) { $0 + $1.eloBonus }
+    }
+
+    var legendStarMultiplier: Double {
+        hiredLegends.reduce(1.0) { $0 + $1.starMultiplierBonus }
+    }
+
     var effectiveComputePerMonth: Double {
         let base = totalOwnedCompute + cloudRentedUnits + freeCloudCreditsUnits
         let infraBonus = 1.0 + Double(infraEngineers) * 0.04
         let talentBonus = talents.contains(.computeAlchemist) ? 1.25 : 1.0
         let asicBonus = hasCustomASIC ? 1.45 : 1.0
-        return base * infraBonus * talentBonus * asicBonus
+        return base * infraBonus * talentBonus * asicBonus * legendComputeBonus
     }
 
     var bestPlayerElo: Int {
@@ -110,7 +134,8 @@ struct GameState: Codable {
             + Double(infraEngineers) * baseInfra
             + Double(productEngineers) * baseProduct
             + Double(starScientists) * baseStar
-        return raw * hq.salaryMultiplier * phdDiscount
+        let legendPay = hiredLegends.reduce(0.0) { $0 + $1.monthlySalaryUSD }
+        return raw * hq.salaryMultiplier * phdDiscount + legendPay
     }
 
     var monthlyComputeOverhead: Double {

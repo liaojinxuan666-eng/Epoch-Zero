@@ -172,7 +172,6 @@ enum PricingTier: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Press Conference Configuration
 enum ConferenceScale: String, Codable, CaseIterable, Identifiable {
     case blogPost = "极客技术博客静默发布"
     case siliconValleyKeynote = "硅谷线下 Keynote + 直播"
@@ -221,6 +220,34 @@ enum ConferenceDemoStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Annual DevDay / Developer Summit Themes
+enum DevDayTheme: String, Codable, CaseIterable, Identifiable {
+    case agentSDK = "发布 Agent SDK & Function Calling"
+    case openSourceInfra = "开源底层推理加速引擎（开源周模式）"
+    case apiPriceSlash = "宣布全线 API 价格腰斩 50%"
+    case nextGenTeaser = "放出下一代 AGI 震撼预告片 (Teaser)"
+
+    var id: String { rawValue }
+
+    var costUSD: Double {
+        switch self {
+        case .agentSDK: return 350_000
+        case .openSourceInfra: return 200_000
+        case .apiPriceSlash: return 450_000
+        case .nextGenTeaser: return 600_000
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .agentSDK: return "引爆开发者生态：在役模型活跃用户 +25%，声望 +8"
+        case .openSourceInfra: return "极客社区封神：GitHub Stars +22k，声望 +10"
+        case .apiPriceSlash: return "血洗竞争对手：用户暴涨 +40%，直接重挫闭源对手声望"
+        case .nextGenTeaser: return "画饼拉满估值：VC 市场热度 +0.25，公司估值显著上扬"
+        }
+    }
+}
+
 struct ActiveTrainingJob: Codable, Identifiable {
     let id: UUID
     var name: String
@@ -248,6 +275,7 @@ struct ReleasedModel: Codable, Identifiable {
     var license: ReleaseLicense
     var pricing: PricingTier
     let eloScore: Int
+    let benchmarks: ModelBenchmarks
     let releaseYear: Int
     let releaseMonth: Int
     var githubStars: Int

@@ -3,13 +3,17 @@ import SwiftUI
 struct CompanyHubView: View {
     @EnvironmentObject var engine: GameEngine
     @State private var showNegotiationSheet = false
+    @State private var showDevDaySheet = false
+    @State private var showLegendSheet = false
     @State private var showResetConfirm = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 profileCard
-                negotiationCard
+                executiveActionsCard
+                safetyAndRegulationCard
+                legendTeamCard
                 strategyAndCultureCard
                 teamCard
                 settingsCard
@@ -20,6 +24,14 @@ struct CompanyHubView: View {
         .background(TerminalTheme.background)
         .sheet(isPresented: $showNegotiationSheet) {
             NegotiationSheet()
+                .environmentObject(engine)
+        }
+        .sheet(isPresented: $showDevDaySheet) {
+            DevDaySheet()
+                .environmentObject(engine)
+        }
+        .sheet(isPresented: $showLegendSheet) {
+            LegendHeadhuntSheet()
                 .environmentObject(engine)
         }
         .confirmationDialog("确定要重置当前存档并重新开局吗？", isPresented: $showResetConfirm, titleVisibility: .visible) {
@@ -71,43 +83,153 @@ struct CompanyHubView: View {
         }
     }
 
-    private var negotiationCard: some View {
+    private var executiveActionsCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("资本融资与商务谈判桌", systemImage: "handshake.fill")
+                    Label("CEO 战略动作：谈判 & DevDay", systemImage: "megaphone.fill")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(TerminalTheme.accentGreen)
                     Spacer()
                     TagPill(text: engine.state.fundingStage.title, color: TerminalTheme.accentGreen)
                 }
 
-                Text("支持 3 轮互动讨价还价：与红杉/a16z、微软/谷歌云巨头、主权基金谈估值与算力额度，或找 NVIDIA 压价、签 500 强私有化大单。")
-                    .font(.system(size: 12))
-                    .foregroundColor(TerminalTheme.textSecondary)
-
-                if engine.state.gpuNegotiatedDiscount > 0 || engine.state.enterpriseContractMonthly > 0 {
-                    HStack(spacing: 8) {
-                        if engine.state.gpuNegotiatedDiscount > 0 {
-                            TagPill(text: "GPU折扣 -\(Int(engine.state.gpuNegotiatedDiscount * 100))%", color: TerminalTheme.accentCyan)
+                HStack(spacing: 10) {
+                    Button {
+                        showNegotiationSheet = true
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: "handshake.fill")
+                                .font(.system(size: 16))
+                            Text("融资与商务谈判")
+                                .font(.system(size: 12, weight: .bold))
+                            Text(engine.state.negotiationCooldownMonths > 0 ? "冷却 \(engine.state.negotiationCooldownMonths) 月" : "3轮互动博弈")
+                                .font(.system(size: 10))
+                                .opacity(0.8)
                         }
-                        if engine.state.enterpriseContractMonthly > 0 {
-                            TagPill(text: "B端大单 \(Formatters.currency(engine.state.enterpriseContractMonthly))/月", color: TerminalTheme.accentGreen)
+                        .foregroundColor(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(engine.state.negotiationCooldownMonths > 0 ? Color.gray : TerminalTheme.accentGreen)
+                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                    }
+
+                    Button {
+                        showDevDaySheet = true
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: "sparkles.tv.fill")
+                                .font(.system(size: 16))
+                            Text("举办年度 DevDay")
+                                .font(.system(size: 12, weight: .bold))
+                            Text(engine.state.devDayCooldownMonths > 0 ? "冷却 \(engine.state.devDayCooldownMonths) 月" : "引爆全网生态")
+                                .font(.system(size: 10))
+                                .opacity(0.8)
+                        }
+                        .foregroundColor(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(engine.state.devDayCooldownMonths > 0 ? Color.gray : TerminalTheme.accentPurple)
+                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - AI Safety Alignment & Government Regulatory Monitor
+    private var safetyAndRegulationCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Label("AI 安全对齐与政府监管风控", systemImage: "shield.lefthalf.filled")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(TerminalTheme.accentCyan)
+                    Spacer()
+                    if engine.state.regulatoryPressure > 55 || engine.state.safetyAlignment < 45 {
+                        TagPill(text: "高风险预警", color: TerminalTheme.accentRed)
+                    } else {
+                        TagPill(text: "合规可控", color: TerminalTheme.accentGreen)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("安全对齐水平（过低易触发 AI 模型失控）")
+                            .font(.system(size: 11))
+                            .foregroundColor(TerminalTheme.textSecondary)
+                        Spacer()
+                        Text("\(Int(engine.state.safetyAlignment))/100")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundColor(engine.state.safetyAlignment >= 50 ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
+                    }
+                    ProgressView(value: engine.state.safetyAlignment / 100.0)
+                        .tint(engine.state.safetyAlignment >= 50 ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("政府监管压力（过高易触发强制审查与限制）")
+                            .font(.system(size: 11))
+                            .foregroundColor(TerminalTheme.textSecondary)
+                        Spacer()
+                        Text("\(Int(engine.state.regulatoryPressure))/100")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundColor(engine.state.regulatoryPressure <= 50 ? TerminalTheme.accentAmber : TerminalTheme.accentRed)
+                    }
+                    ProgressView(value: engine.state.regulatoryPressure / 100.0)
+                        .tint(engine.state.regulatoryPressure <= 50 ? TerminalTheme.accentAmber : TerminalTheme.accentRed)
+                }
+
+                Button {
+                    engine.investInSafetyAlignment()
+                } label: {
+                    Text("投入 $200K 开展安全红队审计（安全 +18 · 监管压力 -15）")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(TerminalTheme.accentCyan)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+            }
+        }
+    }
+
+    private var legendTeamCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("真实传奇科学家阵容", systemImage: "star.leadinghalf.filled")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(TerminalTheme.accentAmber)
+                    Spacer()
+                    TagPill(text: "已招募 \(engine.state.hiredLegends.count) 位", color: TerminalTheme.accentAmber)
+                }
+
+                if engine.state.hiredLegends.isEmpty {
+                    Text("尚未招募传奇科学家。可猎头招募 Andrej Karpathy、Ilya Sutskever、Noam Shazeer、Jeff Dean、Tri Dao、梁文锋 等真实大牛！")
+                        .font(.system(size: 12))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(engine.state.hiredLegends) { legend in
+                                TagPill(text: "★ \(legend.name)", color: TerminalTheme.accentGreen)
+                            }
                         }
                     }
                 }
 
                 Button {
-                    showNegotiationSheet = true
+                    showLegendSheet = true
                 } label: {
-                    Text(engine.state.negotiationCooldownMonths > 0
-                         ? "谈判桌冷却中（剩余 \(engine.state.negotiationCooldownMonths) 个月）"
-                         : "进入谈判桌 · 发起融资 / 商务谈判")
+                    Text("打开传奇科学家猎头名单")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(.black)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(engine.state.negotiationCooldownMonths > 0 ? Color.gray : TerminalTheme.accentGreen)
+                        .padding(.vertical, 10)
+                        .background(TerminalTheme.accentAmber)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
@@ -120,10 +242,6 @@ struct CompanyHubView: View {
                 Text("高自由度战略与公司文化（随时可调）")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(TerminalTheme.accentCyan)
-
-                Text("研发主线方向")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(TerminalTheme.textSecondary)
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(CompanyFocus.allCases) { item in
@@ -145,10 +263,6 @@ struct CompanyHubView: View {
                     .foregroundColor(TerminalTheme.accentGreen)
 
                 Divider().background(TerminalTheme.border)
-
-                Text("团队工作文化")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(TerminalTheme.textSecondary)
 
                 HStack(spacing: 8) {
                     ForEach(CompanyCulture.allCases) { cult in
@@ -176,12 +290,12 @@ struct CompanyHubView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("研发与产品团队（共 \(engine.state.totalTeamCount) 人）")
+                    Text("常规研发与产品团队（共 \(engine.state.totalTeamCount) 人）")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(.white)
                     Spacer()
                     if engine.state.starScientists > 0 {
-                        TagPill(text: "顶尖大牛 x\(engine.state.starScientists)", color: TerminalTheme.accentAmber)
+                        TagPill(text: "挖角专家 x\(engine.state.starScientists)", color: TerminalTheme.accentAmber)
                     }
                 }
 
