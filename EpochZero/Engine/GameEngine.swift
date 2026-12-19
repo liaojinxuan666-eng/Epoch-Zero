@@ -10,17 +10,17 @@ enum StaffRole: String, CaseIterable, Identifiable {
 
     var hiringCost: Double {
         switch self {
-        case .researcher: return 45_000
-        case .infra: return 38_000
-        case .product: return 32_000
+        case .researcher: return 65_000
+        case .infra: return 55_000
+        case .product: return 45_000
         }
     }
 
     var roleSummary: String {
         switch self {
-        case .researcher: return "提升模型 Elo 上限与预训练质量"
-        case .infra: return "提升集群 MFU 利用率，大幅降低炸梯概率"
-        case .product: return "提升 API/订阅转化率与用户月留存"
+        case .researcher: return "提升预训练与后训练质量（边际递减）"
+        case .infra: return "解锁基建/ASIC 门槛，提升集群 MFU、防炸梯"
+        case .product: return "提升商业转化与留存（受模型竞争力和推理带宽制约）"
         }
     }
 }
@@ -34,15 +34,42 @@ struct ArenaEntry: Identifiable {
     let isOpenSource: Bool
 }
 
+enum AASortMetric: String, CaseIterable, Identifiable {
+    case intelligence = "综合智力"
+    case coding = "代码"
+    case math = "数学推理"
+    case speed = "速度 tok/s"
+    case price = "性价比 $/1M"
+
+    var id: String { rawValue }
+}
+
+struct AALeaderboardEntry: Identifiable {
+    let id: String
+    let companyName: String
+    let modelName: String
+    let intelligenceIndex: Int   // 0-100 AA Intelligence Index
+    let codingIndex: Int         // 0-100
+    let mathIndex: Int           // 0-100
+    let tokensPerSec: Double     // Output speed
+    let pricePerMillion: Double  // Blended $/1M tokens
+    let contextWindow: String
+    let elo: Int
+    let isPlayer: Bool
+    let isOpenSource: Bool
+}
+
 @MainActor
 final class GameEngine: ObservableObject {
     @Published var state: GameState
     @Published var activeEventPopup: HistoricalEvent? = nil
+    @Published var showPipelineSheet: Bool = false
     @Published var showReleaseSheet: Bool = false
+    @Published var activeReleaseVaultModel: VaultedModel? = nil
     @Published var toastMessage: String? = nil
 
     private let events: [HistoricalEvent]
-    private let saveKey = "epoch_zero_save_v4"
+    private let saveKey = "epoch_zero_save_v9"
 
     init() {
         self.events = DataLoader.loadHistoricalEvents()
@@ -65,7 +92,9 @@ final class GameEngine: ObservableObject {
         UserDefaults.standard.removeObject(forKey: saveKey)
         state = GameState()
         activeEventPopup = nil
+        showPipelineSheet = false
         showReleaseSheet = false
+        activeReleaseVaultModel = nil
     }
 
     func showToast(_ message: String) {
@@ -77,7 +106,7 @@ final class GameEngine: ObservableObject {
         }
     }
 
-    // MARK: - Start New Campaign (With Full Custom Starting Cash!)
+    // MARK: - Start New Campaign
     func startNewGame(
         era: StartEra,
         companyName: String,
@@ -104,28 +133,33 @@ final class GameEngine: ObservableObject {
         fresh.cash = max(100_000, customStartingCash)
         fresh.reputation = background.startingReputation
         fresh.githubStars = background.startingStars
-        fresh.valuation = max(3_000_000, fresh.cash * 3.5)
+        fresh.valuation = max(3_000_000, fresh.cash * 3.0)
         fresh.valuationHistory = [fresh.valuation]
 
         if era == .gpt3Era2020 {
             fresh.unlockedArchitectures = [.lstm, .transformerDense]
             fresh.gpuInventory = [GPUType.teslaV100.rawValue: 8]
-            fresh.vcHypeIndex = 1.45
+            fresh.powerCapacityMW = 0.50
+            fresh.vcHypeIndex = 1.35
             for idx in fresh.competitors.indices where fresh.competitors[idx].isActive {
-                fresh.competitors[idx].arenaElo += 160
+                fresh.competitors[idx].arenaElo += 165
+                fresh.competitors[idx].flagshipModel = fresh.competitors[idx].evolvedFlagship(year: 2020, month: 6)
             }
         } else if era == .chatgptEve2022 {
             fresh.unlockedArchitectures = [.lstm, .transformerDense, .transformerRLHF]
             fresh.gpuInventory = [GPUType.a100.rawValue: 16]
-            fresh.vcHypeIndex = 1.85
+            fresh.powerCapacityMW = 1.20
+            fresh.vcHypeIndex = 1.65
             for idx in fresh.competitors.indices {
                 if fresh.competitors[idx].entryYear <= 2022 {
                     fresh.competitors[idx].isActive = true
-                    fresh.competitors[idx].arenaElo += 290
+                    fresh.competitors[idx].arenaElo += 300
+                    fresh.competitors[idx].flagshipModel = fresh.competitors[idx].evolvedFlagship(year: 2022, month: 9)
                 }
             }
         } else {
             fresh.gpuInventory = [GPUType.gtx1080Ti.rawValue: 4]
+            fresh.powerCapacityMW = 0.25
         }
 
         if background == .bigTechResearcher {
@@ -138,14 +172,15 @@ final class GameEngine: ObservableObject {
             SocialPost(
                 platform: .hackerNews,
                 handle: "pg_startup_fan",
-                content: "Show HN: \(fresh.companyName) 刚刚在 \(fresh.hq.shortName) 成立（初始资金 \(Formatters.currency(fresh.cash))），期待他们训出第一个像样的模型！",
-                likes: 184,
+                content: "Show HN: \(fresh.companyName) 在 \(fresh.hq.shortName) 正式成立（初始资金 \(Formatters.currency(fresh.cash))）。算力配额和电费可不便宜，祝好运！",
+                likes: 218,
                 year: fresh.year,
                 month: fresh.month
             )
         ]
 
         state = fresh
+        refreshMonthlyTalentPool()
         checkAndTriggerHistoricalEvents()
         save()
     }
@@ -162,34 +197,80 @@ final class GameEngine: ObservableObject {
             state.month += 1
         }
 
+        // Reset monthly GPU supply quotas & refresh finite talent market
+        state.monthlyGPUBought = [:]
+        refreshMonthlyTalentPool()
+
+        // Cooldowns & Sanctions
         if state.openAICrisisWindowMonths > 0 { state.openAICrisisWindowMonths -= 1 }
         if state.negotiationCooldownMonths > 0 { state.negotiationCooldownMonths -= 1 }
         if state.devDayCooldownMonths > 0 { state.devDayCooldownMonths -= 1 }
+        if state.prCooldownMonths > 0 { state.prCooldownMonths -= 1 }
+        if state.interviewCooldownMonths > 0 { state.interviewCooldownMonths -= 1 }
+        if state.vcBlacklistMonths > 0 { state.vcBlacklistMonths -= 1 }
+        if state.nvidiaQuotaPenaltyMonths > 0 { state.nvidiaQuotaPenaltyMonths -= 1 }
+        if state.apiSuspensionMonths > 0 { state.apiSuspensionMonths -= 1 }
 
-        // Natural regulatory drift as company grows powerful
-        if state.bestPlayerElo >= 1200 {
-            state.regulatoryPressure = min(100, state.regulatoryPressure + 1.5)
-        }
+        // Mean-reversion & realistic cap on VC Hype Index (0.55 ... 3.20)
+        state.vcHypeIndex += (1.15 - state.vcHypeIndex) * 0.04
+        state.vcHypeIndex = min(3.20, max(0.55, state.vcHypeIndex))
+
+        // Morale & Culture Effects
         if state.culture == .hardcore996 {
-            state.safetyAlignment = max(0, state.safetyAlignment - 1.2)
-            if state.totalTeamCount > 5 && Double.random(in: 0...1) < 0.08, state.researchers > 1 {
+            state.safetyAlignment = max(0, state.safetyAlignment - 1.5)
+            state.teamMorale = max(15, state.teamMorale - 2.2)
+        } else if state.culture == .openUtopia {
+            state.teamMorale = min(100, state.teamMorale + 1.4)
+        } else {
+            state.teamMorale = min(92, max(45, state.teamMorale + (78 - state.teamMorale) * 0.08))
+        }
+
+        // Low morale or cash crunch causes real talent attrition!
+        if state.teamMorale < 50 && state.totalTeamCount > 5 && Double.random(in: 0...1) < 0.22 {
+            if state.researchers > 2 {
                 state.researchers -= 1
-                addNews(
-                    tag: "团队动态",
-                    headline: "高强度 996 导致 1 名算法研究员离职",
-                    detail: "长期极限冲刺引发疲劳，团队呼吁改善工作节奏。",
+                addUniqueNews(
+                    key: "attrition_\(state.year)_\(state.month)",
+                    tag: "核心流失",
+                    headline: "士气低迷导致 1 名核心算法研究员跳槽至竞争对手",
+                    detail: "长期高压或待遇缺乏竞争力，团队呼吁改善文化与激励机制。",
                     isBreaking: false
-                )
-                postSocial(
-                    platform: .x,
-                    handle: "@blind_tech_leak",
-                    content: "听说 \(state.companyName) 最近天天通宵盯 Loss 曲线，刚走了一位核心研究员，卷不动了 😵‍💫",
-                    likes: Int.random(in: 320...1400)
                 )
             }
         }
 
+        // Natural regulatory heat for frontier labs
+        if state.unlockedTechs.contains(.mechInterp) {
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 2.0)
+            state.safetyAlignment = min(100, state.safetyAlignment + 1.0)
+        }
+        if state.bestPlayerElo >= 1180 {
+            let growth = state.safetyAlignment < 50 ? 3.0 : 1.5
+            state.regulatoryPressure = min(100, state.regulatoryPressure + growth)
+        }
+
+        // Government Iron Fist Enforcement (>= 85%)
+        if state.regulatoryPressure >= 85 {
+            let fine = max(400_000, state.cash * 0.18)
+            state.cash -= fine
+            state.apiSuspensionMonths = max(state.apiSuspensionMonths, 2)
+            state.reputation = max(0, state.reputation - 14)
+            state.regulatoryPressure = 52
+            addUniqueNews(
+                key: "gov_iron_fist_\(state.totalMonthsPlayed)",
+                tag: "政府铁拳",
+                headline: "监管机构对 \(state.companyName) 下达重罚与商业 API 停服整改令！",
+                detail: "因长期忽视安全审查与算力报备，被处以 \(Formatters.currency(fine)) 罚款，闭源商业 API 被强制暂停计费 2 个月！",
+                isBreaking: true
+            )
+            applyStockShock(ticker: "MSFT", pctChange: -0.05)
+            applyStockShock(ticker: "GOOGL", pctChange: -0.04)
+            showToast("监管重罚 \(Formatters.currency(fine)) · API 停服 2 个月！")
+        }
+
         activateCompetitorsIfDue()
+        progressASICDevelopment()
+        progressRDCenter()
         progressTrainingJob()
 
         let monthlyRev = calculateMonthlyRevenue()
@@ -207,61 +288,85 @@ final class GameEngine: ObservableObject {
             maybeTriggerDynamicIndustryEvent()
         }
 
-        if Double.random(in: 0...1) < 0.35 {
+        generateAmbientSocialPost()
+        generateAmbientSocialPost()
+        if Double.random(in: 0...1) < 0.55 {
             generateAmbientSocialPost()
         }
+        if !triggeredHistorical && Double.random(in: 0...1) < 0.60 {
+            generateAmbientIndustryNews()
+        }
 
-        if state.cash + state.totalStockPortfolioValue < -350_000 {
+        if state.cash + state.totalStockPortfolioValue < -400_000 {
             state.isBankrupt = true
         }
-        if state.bestPlayerElo >= 1500 && state.valuation >= 50_000_000_000 {
+        if state.bestPlayerElo >= 1580 && state.valuation >= 60_000_000_000 {
             state.achievedAGI = true
         }
 
         save()
     }
 
-    // MARK: - Stock Market Engine (Reacts to Real News!)
+    // MARK: - Finite Monthly Talent Market Pool
+    private func refreshMonthlyTalentPool() {
+        let repFactor = Int(state.reputation / 30.0)
+        let hqBonus = (state.hq == .siliconValley || state.hq == .beijingHangzhou) ? 2 : 1
+        let magnetBonus = state.talents.contains(.talentMagnet) ? 2 : 0
+        let cap = max(2, 2 + repFactor + hqBonus + magnetBonus)
+        state.talentPoolResearcher = Int.random(in: 1...cap)
+        state.talentPoolInfra = Int.random(in: 1...cap)
+        state.talentPoolProduct = Int.random(in: 1...cap)
+    }
+
+    // MARK: - Stock Market Engine (Realistic Bounded Mean-Reversion + News Shocks)
     private func updateStockMarketAmbient() {
         for idx in state.stocks.indices {
-            let drift = (state.vcHypeIndex - 0.9) * 0.015
-            let noise = Double.random(in: -0.045...0.055)
-            let pct = drift + noise
-            state.stocks[idx].price = max(5.0, state.stocks[idx].price * (1.0 + pct))
-            state.stocks[idx].lastChangePct = pct * 100.0
+            var s = state.stocks[idx]
+            // Gentle mean reversion toward realistic anchor + bounded hype bias
+            let hypeBias = (state.vcHypeIndex - 1.15) * 0.008
+            let reversion = (s.anchorPrice - s.price) / max(1.0, s.anchorPrice) * 0.025
+            let noise = Double.random(in: -0.045...0.048)
+            let pct = max(-0.12, min(0.12, hypeBias + reversion + noise))
+            let newPrice = min(s.ceilingPrice, max(s.floorPrice, s.price * (1.0 + pct)))
+            s.lastChangePct = ((newPrice - s.price) / max(1.0, s.price)) * 100.0
+            s.price = newPrice
+            state.stocks[idx] = s
         }
     }
 
     private func applyStockShock(ticker: String, pctChange: Double) {
         if let idx = state.stocks.firstIndex(where: { $0.ticker == ticker }) {
-            state.stocks[idx].price = max(5.0, state.stocks[idx].price * (1.0 + pctChange))
-            state.stocks[idx].lastChangePct = pctChange * 100.0
+            var s = state.stocks[idx]
+            let newPrice = min(s.ceilingPrice, max(s.floorPrice, s.price * (1.0 + pctChange)))
+            s.lastChangePct = ((newPrice - s.price) / max(1.0, s.price)) * 100.0
+            s.price = newPrice
+            state.stocks[idx] = s
         }
     }
 
     private func applyEventStockEffects(_ eventId: String) {
         switch eventId {
         case "evt_2017_05_v100", "evt_2020_05_a100", "evt_2022_03_h100":
-            applyStockShock(ticker: "NVDA", pctChange: 0.18)
+            applyStockShock(ticker: "NVDA", pctChange: 0.16)
         case "evt_2017_06_transformer", "evt_2018_10_bert", "evt_2025_03_gemini25", "evt_2026_02_gemini31":
-            applyStockShock(ticker: "GOOGL", pctChange: 0.11)
+            applyStockShock(ticker: "GOOGL", pctChange: 0.10)
         case "evt_2019_07_msft_openai", "evt_2021_06_copilot":
             applyStockShock(ticker: "MSFT", pctChange: 0.09)
         case "evt_2022_10_chipban":
-            applyStockShock(ticker: "NVDA", pctChange: -0.14)
+            applyStockShock(ticker: "NVDA", pctChange: -0.15)
         case "evt_2022_11_chatgpt":
-            applyStockShock(ticker: "NVDA", pctChange: 0.36)
-            applyStockShock(ticker: "MSFT", pctChange: 0.14)
+            applyStockShock(ticker: "NVDA", pctChange: 0.28)
+            applyStockShock(ticker: "MSFT", pctChange: 0.12)
             applyStockShock(ticker: "GOOGL", pctChange: -0.09)
         case "evt_2023_02_llama", "evt_2024_07_llama31":
-            applyStockShock(ticker: "META", pctChange: 0.13)
+            applyStockShock(ticker: "META", pctChange: 0.12)
         case "evt_2024_12_b200_v3":
-            applyStockShock(ticker: "NVDA", pctChange: 0.22)
+            applyStockShock(ticker: "NVDA", pctChange: 0.18)
         case "evt_2025_01_deepseek_r1":
-            applyStockShock(ticker: "NVDA", pctChange: -0.17) // Historic DeepSeek-R1 Wall Street shock!
+            applyStockShock(ticker: "NVDA", pctChange: -0.17)
             applyStockShock(ticker: "MSFT", pctChange: -0.05)
         case "evt_2026_04_muse_deepseekv4":
-            applyStockShock(ticker: "META", pctChange: 0.09)
+            applyStockShock(ticker: "META", pctChange: 0.08)
             applyStockShock(ticker: "NVDA", pctChange: -0.06)
         case "evt_2026_09_gpt6_hf", "evt_2026_12_gpt63_deepseek41":
             applyStockShock(ticker: "MSFT", pctChange: 0.08)
@@ -295,183 +400,523 @@ final class GameEngine: ObservableObject {
         showToast("已清仓 \(ticker)，回笼现金 \(Formatters.currency(proceeds))")
     }
 
-    // MARK: - AI Safety & Regulatory Investment
+    // MARK: - AI Safety & Regulatory Investment (Real Cost Scaling)
     func investInSafetyAlignment() {
-        let cost = 200_000.0
+        let cost = max(350_000.0, state.valuation * 0.008)
         guard state.cash >= cost else {
-            showToast("现金不足，安全红队审计需 \(Formatters.currency(cost))")
+            showToast("现金不足，第三方安全审计需 \(Formatters.currency(cost))")
             return
         }
         state.cash -= cost
-        state.safetyAlignment = min(100, state.safetyAlignment + 18)
-        state.regulatoryPressure = max(0, state.regulatoryPressure - 15)
-        state.reputation = min(100, state.reputation + 3)
+        state.safetyAlignment = min(100, state.safetyAlignment + 14)
+        state.regulatoryPressure = max(0, state.regulatoryPressure - 12)
+        state.reputation = min(100, state.reputation + 2)
         save()
-        showToast("安全对齐 +18，政府监管压力 -15")
+        showToast("完成安全审计：对齐 +14，监管压力 -12")
     }
 
+    // MARK: - Engineering Infrastructure, Agent Harness & Power MW Expansion
+    func infraLevel(for track: InfraTrack) -> Int {
+        switch track {
+        case .agentHarness: return state.harnessLevel
+        case .inferenceStack: return state.inferenceStackLevel
+        case .trainingInfra: return state.trainingInfraLevel
+        }
+    }
+
+    func upgradeInfra(_ track: InfraTrack) {
+        let lvl = infraLevel(for: track)
+        guard lvl < 5 else {
+            showToast("\(track.rawValue) 已升至满级 Lv.5！")
+            return
+        }
+        let reqEng = track.minEngineers(currentLevel: lvl)
+        let haveEng = (track == .agentHarness) ? (state.researchers + state.productEngineers) : state.infraEngineers
+        guard haveEng >= reqEng else {
+            let roleName = track == .agentHarness ? "算法+产品工程师" : "算力系统工程师"
+            showToast("升级 Lv.\(lvl + 1) 需要至少 \(reqEng) 名\(roleName)")
+            return
+        }
+        let cost = track.nextCost(currentLevel: lvl)
+        guard state.cash >= cost else {
+            showToast("现金不足，需要 \(Formatters.currency(cost))")
+            return
+        }
+        state.cash -= cost
+        switch track {
+        case .agentHarness: state.harnessLevel += 1
+        case .inferenceStack: state.inferenceStackLevel += 1
+        case .trainingInfra: state.trainingInfraLevel += 1
+        }
+        state.reputation = min(100, state.reputation + 2.5)
+        addUniqueNews(
+            key: "infra_\(track.id)_\(lvl + 1)",
+            tag: "基建突破",
+            headline: "\(state.companyName) 将【\(track.rawValue)】升级至 Lv.\(lvl + 1)！",
+            detail: track.levelEffectText(level: lvl + 1),
+            isBreaking: false
+        )
+        save()
+        showToast("\(track.rawValue) 升级至 Lv.\(lvl + 1)！")
+    }
+
+    func nextPowerExpansion() -> (addedMW: Double, costUSD: Double, label: String) {
+        let cur = state.powerCapacityMW
+        if cur < 1.0 { return (0.75, 450_000, "扩容至 1 MW 商用液冷机房") }
+        if cur < 5.0 { return (4.0, 2_800_000, "签约 5 MW 区域变电站直供") }
+        if cur < 25.0 { return (20.0, 14_000_000, "建设 25 MW 超算中心集群") }
+        if cur < 100.0 { return (75.0, 48_000_000, "签下 100 MW 绿电/天然气专线") }
+        return (150.0, 110_000_000, "签约 +150 MW 小型核电 SMR 供电")
+    }
+
+    func expandPowerGrid() {
+        let plan = nextPowerExpansion()
+        guard state.cash >= plan.costUSD else {
+            showToast("现金不足，电力扩容需 \(Formatters.currency(plan.costUSD))")
+            return
+        }
+        state.cash -= plan.costUSD
+        state.powerCapacityMW += plan.addedMW
+        save()
+        showToast("电力扩容成功！总容量达 \(String(format: "%.2f", state.powerCapacityMW)) MW")
+    }
+
+    // MARK: - 4-Stage Self-Developed ASIC / TPU R&D (With Real Tape-out Risk!)
+    func startNextASICStage() {
+        guard state.asicStage != .massProduction else {
+            showToast("自研 ASIC / TPU 已量产部署！")
+            return
+        }
+        guard state.asicStageMonthsLeft == 0 else {
+            showToast("当前阶段研发中，还需 \(state.asicStageMonthsLeft) 个月")
+            return
+        }
+        let reqInfra = state.asicStage.minInfraEngineers
+        guard state.infraEngineers >= reqInfra else {
+            showToast("推进下一阶段需至少 \(reqInfra) 名算力系统工程师（当前 \(state.infraEngineers) 名）")
+            return
+        }
+        let cost = state.asicStage.nextStageCost
+        guard state.cash >= cost else {
+            showToast("现金不足，本阶段需投入 \(Formatters.currency(cost))")
+            return
+        }
+
+        state.cash -= cost
+        state.asicStageMonthsLeft = state.asicStage.nextStageMonths
+        if let next = ASICStage(rawValue: state.asicStage.rawValue + 1) {
+            state.asicStage = next
+        }
+        save()
+        showToast("已启动 \(state.asicStage.title)（预计 \(state.asicStageMonthsLeft) 个月）")
+    }
+
+    private func progressASICDevelopment() {
+        guard state.asicStageMonthsLeft > 0 else { return }
+        state.asicStageMonthsLeft -= 1
+        if state.asicStageMonthsLeft == 0 {
+            if state.asicStage == .tapeOut {
+                // Real Silicon Tape-out Yield Risk!
+                let hasHardwareLegend = state.hiredLegends.contains { $0.id == "jeff_dean" || $0.id == "tri_dao" || $0.id == "jim_fan" }
+                let engReduction = min(0.18, Double(max(0, state.infraEngineers - 12)) * 0.01)
+                let packMult = state.unlockedHardwareTechs.contains(.sovereignPackaging) ? 0.5 : 1.0
+                let failChance = max(0.05, (0.35 - engReduction - (hasHardwareLegend ? 0.12 : 0.0)) * packMult)
+                if Double.random(in: 0...1) < failChance {
+                    state.asicTapeOutFailures += 1
+                    state.asicStage = .rtlDesign
+                    state.reputation = max(0, state.reputation - 5)
+                    addUniqueNews(
+                        key: "asic_fail_\(state.asicTapeOutFailures)_\(state.totalMonthsPlayed)",
+                        tag: "流片翻车",
+                        headline: "惨痛失利：\(state.companyName) 自研 ASIC 首次流片良率崩盘！",
+                        detail: "晶圆点亮测试发现互联总线时序违例，数千万美元流片费打水漂，被迫退回 RTL 阶段重修（累计失败 \(state.asicTapeOutFailures) 次）。",
+                        isBreaking: true
+                    )
+                    postSocial(
+                        platform: .hackerNews,
+                        handle: "silicon_veteran",
+                        content: "听说 \(state.companyName) 自研 TPU 第一次流片翻车了……硬件可不是改两行 Python 就能热更新的 💸",
+                        likes: Int.random(in: 1800...6500)
+                    )
+                    return
+                }
+            }
+
+            if state.asicStage == .massProduction {
+                state.reputation = min(100, state.reputation + 15)
+                addUniqueNews(
+                    key: "asic_mass_prod",
+                    tag: "硬件核弹",
+                    headline: "\(state.companyName) 自研 AI 专用 ASIC 芯片正式量产上机！",
+                    detail: "历经四阶段研发与流片考验，全集群有效算力 +45%、能耗与推理成本 -32%，彻底摆脱高端 GPU 出口禁令！",
+                    isBreaking: true
+                )
+                applyStockShock(ticker: "NVDA", pctChange: -0.09)
+            } else {
+                showToast("自研 ASIC 完成 \(state.asicStage.title)，可推进下一阶段！")
+            }
+        }
+    }
+
+    // MARK: - Multi-Stage Model Training Pipeline
+    private func progressTrainingJob() {
+        guard var job = state.activeTraining else { return }
+
+        switch job.stage {
+        case .pretraining:
+            let computeDone = state.effectiveComputePerMonth
+                * job.architecture.computeEfficiency
+                * state.hq.engineeringSpeedMultiplier
+                * state.culture.speedMultiplier
+            job.completedCompute += computeDone
+
+            let progress = job.progress
+            let baseLoss = max(0.80, 4.2 * exp(-2.3 * progress))
+
+            let hasJeffDean = state.hiredLegends.contains { $0.id == "jeff_dean" }
+            let infraMitigation = Double(state.trainingInfraLevel) * 0.02 + min(0.08, Double(state.infraEngineers) * 0.005)
+            let spikeChance = hasJeffDean ? 0.015 : max(0.025, 0.18 - infraMitigation - (state.talents.contains(.archIntuition) ? 0.04 : 0.0))
+
+            if Double.random(in: 0...1) < spikeChance && progress < 0.88 {
+                job.hadLossSpike = true
+                job.currentLoss = baseLoss + Double.random(in: 0.25...0.55)
+                job.completedCompute = max(0, job.completedCompute - computeDone * 0.30)
+                addUniqueNews(
+                    key: "loss_spike_\(job.name)_\(state.totalMonthsPlayed)",
+                    tag: "研发警报",
+                    headline: "\(job.name) 预训练遭遇梯度爆炸 (Loss Spike)",
+                    detail: "节点掉卡引发 Loss 发散，系统工程师已回滚 Checkpoint，本月损失约 30% 进度。",
+                    isBreaking: false
+                )
+            } else {
+                job.currentLoss = baseLoss
+            }
+
+            // Logarithmic researcher quality scaling (prevents infinite Elo!)
+            let researcherPower = 1.0 + 0.14 * log2(1.0 + Double(state.researchers)) + min(0.35, Double(state.starScientists) * 0.06)
+            job.qualityAccumulation += researcherPower * state.origin.researchMultiplier * state.orgEfficiency
+
+            if job.completedCompute >= job.totalComputeNeeded {
+                job.completedCompute = job.totalComputeNeeded
+                job.stage = .awaitingMidTraining
+                state.activeTraining = job
+                showPipelineSheet = true
+            } else {
+                state.activeTraining = job
+            }
+
+        case .midTraining:
+            job.stageMonthsRemaining = max(0, job.stageMonthsRemaining - 1)
+            if job.stageMonthsRemaining == 0 {
+                job.stage = .awaitingSFT
+                state.activeTraining = job
+                showPipelineSheet = true
+            } else {
+                state.activeTraining = job
+            }
+
+        case .sft:
+            job.stageMonthsRemaining = max(0, job.stageMonthsRemaining - 1)
+            if job.stageMonthsRemaining == 0 {
+                job.stage = .awaitingPostTraining
+                state.activeTraining = job
+                showPipelineSheet = true
+            } else {
+                state.activeTraining = job
+            }
+
+        case .postTraining:
+            job.stageMonthsRemaining = max(0, job.stageMonthsRemaining - 1)
+            if job.stageMonthsRemaining == 0 {
+                job.stage = .awaitingRedTeam
+                state.activeTraining = job
+                showPipelineSheet = true
+            } else {
+                state.activeTraining = job
+            }
+
+        case .redTeaming:
+            job.stageMonthsRemaining = max(0, job.stageMonthsRemaining - 1)
+            if job.stageMonthsRemaining == 0 {
+                state.activeTraining = nil
+                finalizeJobToVaultAndPrompt(job)
+            } else {
+                state.activeTraining = job
+            }
+
+        case .awaitingMidTraining, .awaitingSFT, .awaitingPostTraining, .awaitingRedTeam:
+            state.activeTraining = job
+        }
+    }
+
+    func selectMidTraining(_ strategy: MidTrainingStrategy) {
+        guard var job = state.activeTraining, job.stage == .awaitingMidTraining else { return }
+        guard state.cash >= strategy.costUSD else {
+            showToast("现金不足，该中期退火方案需 \(Formatters.currency(strategy.costUSD))")
+            return
+        }
+        state.cash -= strategy.costUSD
+        job.midTrainingChoice = strategy
+        if strategy.months == 0 {
+            job.stage = .awaitingSFT
+            state.activeTraining = job
+        } else {
+            job.stage = .midTraining
+            job.stageMonthsRemaining = strategy.months
+            state.activeTraining = job
+            showPipelineSheet = false
+            showToast("已启动阶段 2/5：\(strategy.rawValue)")
+        }
+        save()
+    }
+
+    func selectSFT(_ strategy: SFTStrategy) {
+        guard var job = state.activeTraining, job.stage == .awaitingSFT else { return }
+        guard state.cash >= strategy.costUSD else {
+            showToast("现金不足，该 SFT 方案需 \(Formatters.currency(strategy.costUSD))")
+            return
+        }
+        state.cash -= strategy.costUSD
+        job.sftChoice = strategy
+        if strategy.months == 0 {
+            job.stage = .awaitingPostTraining
+            state.activeTraining = job
+        } else {
+            job.stage = .sft
+            job.stageMonthsRemaining = strategy.months
+            state.activeTraining = job
+            showPipelineSheet = false
+            showToast("已启动阶段 3/5：\(strategy.rawValue)")
+        }
+        save()
+    }
+
+    func selectPostTraining(_ strategy: PostTrainingStrategy) {
+        guard var job = state.activeTraining, job.stage == .awaitingPostTraining else { return }
+        let cost = state.unlockedTechs.contains(.grpoFramework) ? strategy.costUSD * 0.65 : strategy.costUSD
+        guard state.cash >= cost else {
+            showToast("现金不足，该后训练方案需 \(Formatters.currency(cost))")
+            return
+        }
+        state.cash -= cost
+        state.safetyAlignment = min(100, max(0, state.safetyAlignment + strategy.safetyDelta))
+        state.regulatoryPressure = min(100, max(0, state.regulatoryPressure + strategy.regDelta))
+        job.postTrainingChoice = strategy
+
+        if strategy.months == 0 {
+            job.stage = .awaitingRedTeam
+            state.activeTraining = job
+        } else {
+            job.stage = .postTraining
+            job.stageMonthsRemaining = strategy.months
+            state.activeTraining = job
+            showPipelineSheet = false
+            showToast("已启动 \(strategy.rawValue)（\(strategy.months) 个月）")
+        }
+        save()
+    }
+
+    func selectRedTeam(_ strategy: RedTeamStrategy) {
+        guard var job = state.activeTraining, job.stage == .awaitingRedTeam else { return }
+        guard state.cash >= strategy.costUSD else {
+            showToast("现金不足，红队压测需 \(Formatters.currency(strategy.costUSD))")
+            return
+        }
+        state.cash -= strategy.costUSD
+        state.safetyAlignment = min(100, max(0, state.safetyAlignment + strategy.safetyDelta))
+        state.regulatoryPressure = min(100, max(0, state.regulatoryPressure + strategy.regDelta))
+        job.redTeamChoice = strategy
+
+        if strategy.months == 0 {
+            state.activeTraining = nil
+            showPipelineSheet = false
+            finalizeJobToVaultAndPrompt(job)
+        } else {
+            job.stage = .redTeaming
+            job.stageMonthsRemaining = strategy.months
+            state.activeTraining = job
+            showPipelineSheet = false
+            showToast("已启动深度红队安全压测（1 个月）")
+        }
+        save()
+    }
+
+    // MARK: - Hardcore Revenue Model (Diminishing Returns + Inference Bottleneck + Model Decay)
+    private func calculateMonthlyRevenue() -> Double {
+        let topMarketElo = max(920, arenaLeaderboard.first?.elo ?? 920)
+        var totalRev: Double = state.enterpriseContractMonthly + (state.unlockedHardwareTechs.contains(.edgeNPUSoC) ? 520_000.0 : 0.0)
+
+        let focusRevBonus = state.focus == .codingAgent ? 1.18 : 1.0
+        let focusUserBonus = state.focus == .multimodalWorld ? 1.20 : 1.0
+        let cultureStarBonus = state.culture == .openUtopia ? 1.25 : 1.0
+        let legendStarBonus = state.legendStarMultiplier
+        let harnessRevBonus = 1.0 + Double(state.harnessLevel) * 0.12
+
+        // Logarithmic Product Engineer bonus (hiring 300 PMs can NO LONGER print infinite money!)
+        let productBonus = (1.0 + 0.18 * log2(1.0 + Double(state.productEngineers)))
+            * (state.talents.contains(.productGod) ? 1.22 : 1.0)
+            * state.orgEfficiency
+
+        let capacityK = state.inferenceUserCapacityK
+        var totalActiveUsersK: Double = 0
+
+        for idx in state.releasedModels.indices {
+            var model = state.releasedModels[idx]
+            let effectiveElo = model.eloScore + state.harnessEloBonus
+            let eloGap = topMarketElo - effectiveElo
+
+            // Sharp competitiveness curve: lagging >100 Elo crushes revenue
+            let competitiveness = max(0.05, 1.0 - Double(max(0, eloGap)) / 145.0)
+
+            // Real model aging decay: older than 12 months rapidly loses relevance
+            let ageMonths = (state.year - model.releaseYear) * 12 + (state.month - model.releaseMonth)
+            let ageDecay = ageMonths > 12 ? max(0.25, 1.0 - Double(ageMonths - 12) * 0.06) : 1.0
+
+            let hypeFactor = max(0.65, min(2.2, state.vcHypeIndex))
+            let domainMMRevMult = model.domain.revenueMultiplier * (1.0 + model.multimodalModules.reduce(0.0) { $0 + $1.revenueBonusPct })
+
+            switch model.license {
+            case .closedAPI:
+                if state.apiSuspensionMonths > 0 {
+                    model.activeUsersK = max(0.5, model.activeUsersK * 0.72)
+                    model.monthlyRevenue = 0
+                } else {
+                    let growth = (competitiveness * 11.0 * model.pricing.growthMultiplier * hypeFactor * focusUserBonus * ageDecay) - 4.8
+                    model.activeUsersK = max(0.2, min(capacityK * 1.15, model.activeUsersK + growth))
+                    let servedUsers = min(model.activeUsersK, capacityK)
+                    let rev = servedUsers * 1_150.0 * model.pricing.revenueMultiplier * productBonus * competitiveness * focusRevBonus * harnessRevBonus * domainMMRevMult * ageDecay
+                    model.monthlyRevenue = max(0, rev)
+                    totalRev += model.monthlyRevenue
+                }
+
+            case .openWeights:
+                let starGain = Int(max(10, competitiveness * 780 * hypeFactor * cultureStarBonus * legendStarBonus * ageDecay))
+                model.githubStars += starGain
+                state.githubStars += starGain
+                model.activeUsersK = max(0.5, model.activeUsersK * 0.94 + competitiveness * 7.5 * focusUserBonus * ageDecay)
+                let rev = model.activeUsersK * 460.0 * productBonus * competitiveness * focusRevBonus * harnessRevBonus * domainMMRevMult * ageDecay
+                model.monthlyRevenue = max(0, rev)
+                totalRev += model.monthlyRevenue
+
+            case .openSourceApache:
+                let osBonus = state.talents.contains(.openSourceEvangelist) ? 1.35 : 1.0
+                let bgBonus = state.background == .openSourceLegend ? 1.25 : 1.0
+                let starGain = Int(max(40, competitiveness * 2_000 * hypeFactor * osBonus * bgBonus * cultureStarBonus * legendStarBonus * ageDecay))
+                model.githubStars += starGain
+                state.githubStars += starGain
+                model.activeUsersK = max(1.0, model.activeUsersK * 0.95 + competitiveness * 13.0 * focusUserBonus * ageDecay)
+                let rev = model.activeUsersK * 260.0 * productBonus * (state.hq == .tokyo ? 1.20 : 1.0) * focusRevBonus * harnessRevBonus * domainMMRevMult * ageDecay
+                model.monthlyRevenue = max(0, rev)
+                totalRev += model.monthlyRevenue
+            }
+
+            totalActiveUsersK += model.activeUsersK
+            state.releasedModels[idx] = model
+        }
+
+        // If user demand exceeds inference cluster bandwidth -> HTTP 429 churn warning!
+        if totalActiveUsersK > capacityK * 1.1 && Double.random(in: 0...1) < 0.35 {
+            addUniqueNews(
+                key: "http_429_\(state.year)_\(state.month / 2)",
+                tag: "算力告急",
+                headline: "线上推理带宽过载：\(state.companyName) API 频繁触发 HTTP 429 限流！",
+                detail: "用户规模超出当前推理集群承载上限，建议升级【推理引擎与量化栈】或扩充 GPU / 电力容量。",
+                isBreaking: false
+            )
+        }
+
+        // Launched Commercial AI Products revenue (from R&D Center!)
+        let bestEloRatio = max(0.35, min(1.8, Double(max(0, state.bestPlayerElo - 850)) / 500.0))
+        for prod in state.launchedProducts {
+            var mult = bestEloRatio * state.orgEfficiency
+            if prod == .codingAgentIDE {
+                mult *= (1.0 + Double(state.harnessLevel) * 0.14 + (state.unlockedTechs.contains(.mcpSandbox) ? 0.22 : 0.0))
+            } else if prod == .enterpriseSovereign {
+                mult *= (0.6 + state.safetyAlignment / 100.0)
+            }
+            totalRev += prod.baseMonthlyRevenueUSD * mult
+        }
+
+        return totalRev
+    }
+
+    // MARK: - Dynamic Competitor Evolution (Real Flagships + Relentless Competition)
     private func activateCompetitorsIfDue() {
         for idx in state.competitors.indices {
             if !state.competitors[idx].isActive {
                 let c = state.competitors[idx]
                 if (state.year > c.entryYear) || (state.year == c.entryYear && state.month >= c.entryMonth) {
                     state.competitors[idx].isActive = true
+                    state.competitors[idx].flagshipModel = c.evolvedFlagship(year: state.year, month: state.month)
                 }
             }
         }
     }
 
-    private func progressTrainingJob() {
-        guard var job = state.activeTraining else { return }
-
-        let computeDone = state.effectiveComputePerMonth
-            * job.architecture.computeEfficiency
-            * state.hq.engineeringSpeedMultiplier
-            * state.culture.speedMultiplier
-        job.completedCompute += computeDone
-
-        let progress = job.progress
-        let baseLoss = max(0.80, 4.2 * exp(-2.3 * progress))
-
-        let hasJeffDean = state.hiredLegends.contains { $0.id == "jeff_dean" }
-        let spikeChance = hasJeffDean ? 0.01 : max(0.02, 0.14 - Double(state.infraEngineers) * 0.012 - (state.talents.contains(.archIntuition) ? 0.05 : 0.0))
-
-        if Double.random(in: 0...1) < spikeChance && progress < 0.88 {
-            job.hadLossSpike = true
-            job.currentLoss = baseLoss + Double.random(in: 0.25...0.55)
-            job.completedCompute = max(0, job.completedCompute - computeDone * 0.28)
-            addNews(
-                tag: "研发警报",
-                headline: "\(job.name) 训练出现梯度爆炸 (Loss Spike)",
-                detail: "系统工程师已回滚至上一 Checkpoint 并调低学习率，进度略有延迟。",
-                isBreaking: false
-            )
-            postSocial(
-                platform: .x,
-                handle: "@ml_infra_memes",
-                content: "半夜三点 PagerDuty 响了：\(job.name) 的 Loss 直接冲天，机房风扇起飞，又得回滚 Checkpoint 了 🔥",
-                likes: Int.random(in: 800...3200)
-            )
-        } else {
-            job.currentLoss = baseLoss
-        }
-
-        let researcherPower = 1.0 + Double(state.researchers) * 0.025 + Double(state.starScientists) * 0.08
-        job.qualityAccumulation += researcherPower * state.origin.researchMultiplier
-
-        if job.completedCompute >= job.totalComputeNeeded {
-            state.activeTraining = nil
-            state.pendingReleaseJob = job
-            showReleaseSheet = true
-        } else {
-            state.activeTraining = job
-        }
-    }
-
-    private func calculateMonthlyRevenue() -> Double {
-        let topMarketElo = max(900, arenaLeaderboard.first?.elo ?? 900)
-        var totalRev: Double = state.enterpriseContractMonthly
-
-        let focusRevBonus = state.focus == .codingAgent ? 1.22 : 1.0
-        let focusUserBonus = state.focus == .multimodalWorld ? 1.25 : 1.0
-        let cultureStarBonus = state.culture == .openUtopia ? 1.25 : 1.0
-        let legendStarBonus = state.legendStarMultiplier
-
-        for idx in state.releasedModels.indices {
-            var model = state.releasedModels[idx]
-            let competitiveness = max(0.15, 1.0 - Double(topMarketElo - model.eloScore) / 280.0)
-            let productBonus = (1.0 + Double(state.productEngineers) * 0.05) * (state.talents.contains(.productGod) ? 1.30 : 1.0)
-            let hypeFactor = max(0.7, state.vcHypeIndex)
-
-            switch model.license {
-            case .closedAPI:
-                let growth = (competitiveness * 14.0 * model.pricing.growthMultiplier * hypeFactor * focusUserBonus) - 3.2
-                model.activeUsersK = max(0.5, model.activeUsersK + growth)
-                let rev = model.activeUsersK * 1_650.0 * model.pricing.revenueMultiplier * productBonus * competitiveness * focusRevBonus
-                model.monthlyRevenue = max(0, rev)
-                totalRev += model.monthlyRevenue
-
-            case .openWeights:
-                let starGain = Int(max(10, competitiveness * 950 * hypeFactor * cultureStarBonus * legendStarBonus))
-                model.githubStars += starGain
-                state.githubStars += starGain
-                model.activeUsersK = max(1.0, model.activeUsersK + competitiveness * 9.5 * focusUserBonus)
-                let rev = model.activeUsersK * 740.0 * productBonus * competitiveness * focusRevBonus
-                model.monthlyRevenue = max(0, rev)
-                totalRev += model.monthlyRevenue
-
-            case .openSourceApache:
-                let osBonus = state.talents.contains(.openSourceEvangelist) ? 1.40 : 1.0
-                let bgBonus = state.background == .openSourceLegend ? 1.30 : 1.0
-                let starGain = Int(max(50, competitiveness * 2_500 * hypeFactor * osBonus * bgBonus * cultureStarBonus * legendStarBonus))
-                model.githubStars += starGain
-                state.githubStars += starGain
-                model.activeUsersK = max(2.0, model.activeUsersK + competitiveness * 18.0 * focusUserBonus)
-                let rev = model.activeUsersK * 400.0 * productBonus * (state.hq == .tokyo ? 1.25 : 1.0) * focusRevBonus
-                model.monthlyRevenue = max(0, rev)
-                totalRev += model.monthlyRevenue
-            }
-
-            state.releasedModels[idx] = model
-        }
-
-        return totalRev
-    }
-
     private func updateCompetitors() {
         let playerBest = state.bestPlayerElo
+        let baseCeiling = eraEloCeiling()
+        // Rivals refuse to stay stuck: if player surges ahead, top rivals scale up aggressively!
+        let dynamicCeiling = max(baseCeiling, playerBest + 18)
+
         for idx in state.competitors.indices {
             guard state.competitors[idx].isActive else { continue }
             var c = state.competitors[idx]
 
-            let eraCap = eraEloCeiling()
-            if c.arenaElo < eraCap {
-                let step = Int(Double.random(in: 1.5...c.monthlyGrowthRate))
-                c.arenaElo = min(eraCap + 25, c.arenaElo + step)
+            // Keep flagship model name historically accurate!
+            c.flagshipModel = c.evolvedFlagship(year: state.year, month: state.month)
+
+            if c.arenaElo < dynamicCeiling {
+                let step = Int(Double.random(in: 2.5...c.monthlyGrowthRate))
+                c.arenaElo = min(dynamicCeiling, c.arenaElo + step)
             }
 
-            if playerBest > c.arenaElo + 10 && Double.random(in: 0...1) < 0.12 {
-                c.arenaElo += Int.random(in: 8...18)
-                addNews(
-                    tag: "竞争动态",
-                    headline: "\(c.name) 宣布紧急迭代新版本以回应 \(state.companyName)",
-                    detail: "你的旗舰模型在 Arena 榜单上形成压制，迫使 \(c.name) 加速算力投入。",
+            // Aggressive catch-up if player holds #1
+            if playerBest > c.arenaElo + 12 && Double.random(in: 0...1) < 0.16 {
+                c.arenaElo += Int.random(in: 12...26)
+                addUniqueNews(
+                    key: "rival_push_\(c.id)_\(state.year)",
+                    tag: "巨头反扑",
+                    headline: "\(c.name) 投入万卡集群紧急升级 \(c.flagshipModel)！",
+                    detail: "面对 \(state.companyName) 的榜首压制，\(c.name) 加速后训练迭代并宣布 API 降价抢客。",
                     isBreaking: false
                 )
             }
 
-            c.valuationBillions = max(0.2, c.valuationBillions * (1.0 + 0.015 * state.vcHypeIndex))
+            c.valuationBillions = min(2_500.0, max(0.2, c.valuationBillions * (1.0 + 0.008 * min(2.0, state.vcHypeIndex))))
             state.competitors[idx] = c
         }
     }
 
     private func eraEloCeiling() -> Int {
         switch state.year {
-        case ...2017: return 920
-        case 2018: return 980
-        case 2019: return 1040
-        case 2020: return 1120
-        case 2021: return 1175
-        case 2022: return 1245
-        case 2023: return 1325
-        case 2024: return 1405
-        case 2025: return 1485
-        default: return 1590
+        case ...2017: return 925
+        case 2018: return 990
+        case 2019: return 1055
+        case 2020: return 1135
+        case 2021: return 1195
+        case 2022: return 1265
+        case 2023: return 1345
+        case 2024: return 1430
+        case 2025: return 1515
+        case 2026: return 1610
+        default: return 1610 + (state.year - 2026) * 85
         }
     }
 
     private func recalculateValuation() {
         let arr = state.lastMonthlyRevenue * 12.0
-        let arrMultiple = 14.0 * state.vcHypeIndex
-        let techValue = Double(max(0, state.bestPlayerElo - 800)) * 300_000.0 * state.vcHypeIndex
-        let communityValue = Double(state.githubStars) * 680.0
-        let asicValue = state.hasCustomASIC ? 1_200_000_000.0 : 0.0
-        let legendValue = Double(state.hiredLegends.count) * 45_000_000.0
-        let talentMultiplier = state.talents.contains(.visionaryPitcher) ? 1.35 : 1.0
-        let bgMultiplier = state.background == .serialFounder ? 1.20 : 1.0
-        let focusMult = state.focus == .generalAGI ? 1.12 : 1.0
+        let arrMultiple = 11.0 * min(2.4, state.vcHypeIndex)
+        let techValue = Double(max(0, state.bestPlayerElo - 820)) * 240_000.0 * min(2.2, state.vcHypeIndex)
+        let communityValue = Double(state.githubStars) * 420.0
+        let infraValue = Double(state.harnessLevel + state.inferenceStackLevel + state.trainingInfraLevel) * 18_000_000.0
+        let asicValue = (state.hasCustomASIC ? 850_000_000.0 : 0.0) + Double(state.unlockedHardwareTechs.count) * 45_000_000.0 + (state.builtDataCenters.contains(.stargateGigawatt) ? 1_800_000_000.0 : 0.0)
+        let legendValue = Double(state.hiredLegends.count) * 35_000_000.0
+        let talentMultiplier = state.talents.contains(.visionaryPitcher) ? 1.25 : 1.0
+        let bgMultiplier = state.background == .serialFounder ? 1.15 : 1.0
+        let focusMult = state.focus == .generalAGI ? 1.10 : 1.0
 
-        let computed = (arr * arrMultiple + techValue + communityValue + state.totalOwnedCompute * 8_000.0 + asicValue + legendValue + state.totalStockPortfolioValue)
+        let computed = (arr * arrMultiple + techValue + communityValue + infraValue + state.totalOwnedCompute * 5_500.0 + asicValue + legendValue + state.totalStockPortfolioValue)
             * state.hq.vcMultiplier
             * state.origin.fundingMultiplier
             * talentMultiplier
@@ -486,6 +931,7 @@ final class GameEngine: ObservableObject {
         }
     }
 
+    // MARK: - Historical & Dynamic Events (With Real Painful Trade-Offs)
     @discardableResult
     private func checkAndTriggerHistoricalEvents() -> Bool {
         for event in events {
@@ -498,22 +944,19 @@ final class GameEngine: ObservableObject {
         return false
     }
 
-    // MARK: - Expanded 14-Event Dynamic Random Event Pool (Includes AI Rogue, Gov Limits, Safety Halts!)
     private func maybeTriggerDynamicIndustryEvent() {
-        guard state.totalMonthsPlayed >= 2, Double.random(in: 0...1) < 0.28 else { return }
+        guard state.totalMonthsPlayed >= 2, Double.random(in: 0...1) < 0.30 else { return }
 
-        // High chance of Rogue AI if safetyAlignment is low
-        if state.safetyAlignment < 45 && Double.random(in: 0...1) < 0.40 {
+        if state.safetyAlignment < 48 && Double.random(in: 0...1) < 0.45 {
             triggerRogueAIEvent()
             return
         }
-        // High chance of Government Crackdown if regulatoryPressure is high
-        if state.regulatoryPressure > 55 && Double.random(in: 0...1) < 0.40 {
+        if state.regulatoryPressure > 58 && Double.random(in: 0...1) < 0.45 {
             triggerGovLimitEvent()
             return
         }
 
-        let roll = Int.random(in: 0...11)
+        let roll = Int.random(in: 0...9)
         switch roll {
         case 0:
             triggerRogueAIEvent()
@@ -523,220 +966,189 @@ final class GameEngine: ObservableObject {
             activeEventPopup = HistoricalEvent(
                 id: "dyn_safety_cyber_\(state.totalMonthsPlayed)",
                 year: state.year, month: state.month,
-                headline: "红队安全警报：新模型自主发现了高危零日漏洞 (0-day)！",
+                headline: "红队警报：内部模型自主编排出高危 0-day 漏洞利用链！",
                 source: "内部安全评估",
-                summary: "安全红队在评测中惊恐地发现，你们的内部模型不仅能修 Bug，还能自主编写针对基础设施的漏洞利用链，引发严重安全限制争议。",
-                impactNote: "决定如何实施安全分级管控（参考 Anthropic Mythos / OpenAI Daybreak）。",
-                vcHypeDelta: 0.05, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
+                summary: "安全团队在沙盒压测中发现模型已具备自动攻破企业内网的能力，引发严重安全限制与监管争议。",
+                impactNote: "所有选择都有真实代价。",
+                vcHypeDelta: 0.04, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
                 choices: [
-                    EventChoice(id: "gate_safety", title: "启动分级安全限制：仅对白名单防御机构开放高危能力", subtitle: "赢得政府与企业极高信任（声望 +9，监管压力大幅下降）", cashDelta: -120000, reputationDelta: 9, starsDelta: 1000, researchersDelta: 0, hypeBonus: 0.04),
-                    EventChoice(id: "ship_unrestricted", title: "无视警告全量公开发布：“工具无罪！”", subtitle: "极客流量核爆（Stars +10000），但监管压力剧增且遭安全派猛批（声望 -8）", cashDelta: 0, reputationDelta: -8, starsDelta: 10000, researchersDelta: 0, hypeBonus: 0.06)
+                    EventChoice(id: "gate_safety", title: "启动分级安全限制并延后商用", subtitle: "支出 $420K、监管大幅下降、声望 +6（但短期损失商业窗口）", cashDelta: -420000, reputationDelta: 6, starsDelta: 800, researchersDelta: 0, hypeBonus: 0.02),
+                    EventChoice(id: "ship_unrestricted", title: "无视红队警告全量公开发布", subtitle: "极客流量核爆（Stars +9000），但声望 -12、监管压力剧增 +24！", cashDelta: 0, reputationDelta: -12, starsDelta: 9000, researchersDelta: 0, hypeBonus: 0.04)
                 ]
             )
-            state.regulatoryPressure = min(100, state.regulatoryPressure + 10)
         case 3:
-            activeEventPopup = HistoricalEvent(
-                id: "dyn_congress_\(state.totalMonthsPlayed)",
-                year: state.year, month: state.month,
-                headline: "国会 / 议会 AI 安全听证会传票：要求你出席作证！",
-                source: "全球监管快讯",
-                summary: "议员们质询大模型是否会造成大规模失业与模型失控，全国电视直播正在进行，你的表态将牵动整个 AI 板块股价。",
-                impactNote: "公开表态直接影响公司声望与科技股波动。",
-                vcHypeDelta: 0.03, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
-                choices: [
-                    EventChoice(id: "pro_regulation", title: "呼吁制定合理行业安全标准与算力报备制度", subtitle: "监管压力大幅缓解，华尔街与主流媒体好评（声望 +8）", cashDelta: 0, reputationDelta: 8, starsDelta: 0, researchersDelta: 0, hypeBonus: 0.02),
-                    EventChoice(id: "pro_innovation", title: "强硬辩护：“过度限制只会让我们输掉全球 AI 竞赛！”", subtitle: "硅谷 VC 与科技股暴涨（VC 热度 +0.10，Stars +4000），监管略微收紧", cashDelta: 0, reputationDelta: 4, starsDelta: 4000, researchersDelta: 0, hypeBonus: 0.10)
-                ]
-            )
-            applyStockShock(ticker: "NVDA", pctChange: 0.04)
-            applyStockShock(ticker: "MSFT", pctChange: 0.03)
-        case 4:
             activeEventPopup = HistoricalEvent(
                 id: "dyn_copyright_\(state.totalMonthsPlayed)",
                 year: state.year, month: state.month,
-                headline: "出版商联盟指控 \(state.companyName) 训练语料涉及版权争议",
+                headline: "全球出版商联盟正式起诉 \(state.companyName) 语料侵权！",
                 source: "行业突发诉讼",
-                summary: "数家媒体集团联合发函，要求披露预训练数据来源或支付版权授权和解金。",
-                impactNote: "你可以花钱和解换取口碑，或强硬回击坚持“合理使用”。",
+                summary: "多家顶级媒体集团联合索赔，要求披露预训练数据集构成并支付高额版权授权费。",
+                impactNote: "花大钱和解，还是硬刚承受舆论与监管反噬？",
                 vcHypeDelta: 0, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
                 choices: [
-                    EventChoice(id: "settle_ip", title: "支付 $250K 达成版权授权协议", subtitle: "彻底规避风险，企业客户信任度上升（声望 +5）", cashDelta: -250000, reputationDelta: 5, starsDelta: 0, researchersDelta: 0, hypeBonus: 0),
-                    EventChoice(id: "fight_ip", title: "强硬宣称属于学术合理使用", subtitle: "不花钱，极客力挺（Stars +1800），但主流媒体略有批评（声望 -3）", cashDelta: 0, reputationDelta: -3, starsDelta: 1800, researchersDelta: 0, hypeBonus: 0)
+                    EventChoice(id: "settle_ip", title: "支付 $650K 签署版权授权和解协议", subtitle: "彻底消除诉讼风险，企业客户信任度提升（声望 +5）", cashDelta: -650000, reputationDelta: 5, starsDelta: 0, researchersDelta: 0, hypeBonus: 0),
+                    EventChoice(id: "fight_ip", title: "强硬宣称“合理使用”应诉到底", subtitle: "律师费 $180K，开源社区力挺（Stars +2000），但主流声望 -7、监管 +10", cashDelta: -180000, reputationDelta: -7, starsDelta: 2000, researchersDelta: 0, hypeBonus: 0)
+                ]
+            )
+        case 4:
+            activeEventPopup = HistoricalEvent(
+                id: "dyn_poach_attack_\(state.totalMonthsPlayed)",
+                year: state.year, month: state.month,
+                headline: "挖角危机：OpenAI 与 Meta 开出天价包裹围猎你的核心团队！",
+                source: "猎头紧急情报",
+                summary: "竞争对手盯上了你的骨干算法团队，承诺翻倍年薪与充沛 H100/B200 算力额度。",
+                impactNote: "必须立刻掏钱发留任奖金，否则流失核心战力。",
+                vcHypeDelta: 0, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
+                choices: [
+                    EventChoice(id: "retention_bonus", title: "紧急发放 $550K 现金留任奖金 + 增发期权", subtitle: "保住全部骨干，团队士气大涨 +12", cashDelta: -550000, reputationDelta: 3, starsDelta: 0, researchersDelta: 0, hypeBonus: 0),
+                    EventChoice(id: "let_them_go", title: "拒绝恶性竞价，任由高薪挖走", subtitle: "省下现金，但立刻流失 2 名算法研究员、士气 -10！", cashDelta: 0, reputationDelta: -4, starsDelta: 0, researchersDelta: -2, hypeBonus: 0)
                 ]
             )
         case 5:
             activeEventPopup = HistoricalEvent(
-                id: "dyn_cooling_\(state.totalMonthsPlayed)",
+                id: "dyn_power_grid_\(state.totalMonthsPlayed)",
                 year: state.year, month: state.month,
-                headline: "机房惊魂：液冷管道突发微漏，集群面临过热降频！",
-                source: "运维紧急警报",
-                summary: "凌晨 2 点，高密度 GPU 机柜检测到冷却液渗漏，若不立即切换备用电源并抢修，可能导致昂贵硬件受损。",
-                impactNote: "决定抢修方案。",
+                headline: "能源与环保铁拳：数据中心耗电超标，面临限电拉闸！",
+                source: "能源监管局",
+                summary: "集群高负载引发周边电网波动，环保组织抗议并要求征收高额碳税或强制降频。",
+                impactNote: "电力与能耗已成为 AI 扩张的硬天花板。",
                 vcHypeDelta: 0, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
                 choices: [
-                    EventChoice(id: "fast_fix", title: "花 $180K 请顶级工程队连夜热修复", subtitle: "零硬件损失，运维口碑提升（声望 +2）", cashDelta: -180000, reputationDelta: 2, starsDelta: 0, researchersDelta: 0, hypeBonus: 0),
-                    EventChoice(id: "self_fix", title: "全员上阵自己拧螺丝关机烘干", subtitle: "省钱（仅花 $35K），但耽误了一周进度（声望 -2）", cashDelta: -35000, reputationDelta: -2, starsDelta: 400, researchersDelta: 0, hypeBonus: 0)
+                    EventChoice(id: "green_nuclear", title: "花 $580K 购入绿电配额并升级液冷", subtitle: "消除限电风险，电力上限额外 +0.5 MW、ESG 声望 +5", cashDelta: -580000, reputationDelta: 5, starsDelta: 0, researchersDelta: 0, hypeBonus: 0.02),
+                    EventChoice(id: "pay_carbon_tax", title: "硬抗缴纳 $280K 罚款保持满载", subtitle: "短期少花钱，但声望 -6、监管压力 +12", cashDelta: -280000, reputationDelta: -6, starsDelta: 0, researchersDelta: 0, hypeBonus: 0)
                 ]
             )
         case 6:
             activeEventPopup = HistoricalEvent(
                 id: "dyn_hf_leak_\(state.totalMonthsPlayed)",
                 year: state.year, month: state.month,
-                headline: "实习生手滑：未发布内部 Checkpoint 意外推送到公开 HuggingFace！",
+                headline: "安全事故：未发布内部 Checkpoint 意外泄露到 HuggingFace！",
                 source: "r/LocalLLaMA 爆炸新闻",
-                summary: "虽然 12 分钟后就删库，但早已被手快的开源社区网友做成磁力链接传遍全球。",
-                impactNote: "致敬经典“意外开源”名场面，你打算怎么公关？",
-                vcHypeDelta: 0.04, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
+                summary: "虽然 10 分钟内删库，但早已被做成磁力链接传遍全球，竞争对手正连夜拆解你们的训练配方。",
+                impactNote: "顺势开源还是发律师函？",
+                vcHypeDelta: 0.03, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
                 choices: [
-                    EventChoice(id: "embrace_leak", title: "顺水推舟：宣布“这就是我们的开源社区预览版！”", subtitle: "全网狂赞格局打开！GitHub Stars +12000，声望 +8", cashDelta: 0, reputationDelta: 8, starsDelta: 12000, researchersDelta: 0, hypeBonus: 0.05),
-                    EventChoice(id: "dmca_takedown", title: "发律师函全网 DMCA 下架并严查泄密", subtitle: "保住商业机密，但遭到开源社区群嘲（声望 -5）", cashDelta: -50000, reputationDelta: -5, starsDelta: 0, researchersDelta: 0, hypeBonus: 0)
+                    EventChoice(id: "embrace_leak", title: "顺水推舟：宣布将其转为开源社区预览版", subtitle: "Stars +10000、声望 +6，但对手借机偷师加速", cashDelta: 0, reputationDelta: 6, starsDelta: 10000, researchersDelta: 0, hypeBonus: 0.03),
+                    EventChoice(id: "dmca_takedown", title: "花 $160K 全网 DMCA 下架并内部问责", subtitle: "保住配方，但开源社区群嘲（声望 -8，士气 -8）", cashDelta: -160000, reputationDelta: -8, starsDelta: 0, researchersDelta: 0, hypeBonus: 0)
                 ]
             )
         case 7:
             activeEventPopup = HistoricalEvent(
-                id: "dyn_power_grid_\(state.totalMonthsPlayed)",
+                id: "dyn_cowos_shortage_\(state.totalMonthsPlayed)",
                 year: state.year, month: state.month,
-                headline: "能源与环保限制：当地政府因数据中心耗电过高发出限电警告！",
-                source: "能源监管局",
-                summary: "你的超算集群耗电量已经堪比一座中型小镇，环保组织抗议并要求征收高额算力碳税。",
-                impactNote: "电力正成为 AI 时代的终极瓶颈！",
-                vcHypeDelta: 0, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
+                headline: "供应链警报：台积电 CoWoS 先进封装爆单，GPU 现货暴涨！",
+                source: "半导体产业链",
+                summary: "各大云厂商疯狂加单，二级市场 H100/B200 现货溢价骤升，NVDA 股价应声大涨。",
+                impactNote: "硬件采购成本上行。",
+                vcHypeDelta: 0.05, gpuPriceMultiplier: 1.15, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
                 choices: [
-                    EventChoice(id: "green_nuclear", title: "花 $320K 签下绿电 / 小型核电长期供电协议", subtitle: "彻底消除限电风险，ESG 声望大涨（+7）", cashDelta: -320000, reputationDelta: 7, starsDelta: 0, researchersDelta: 0, hypeBonus: 0.03),
-                    EventChoice(id: "pay_carbon_tax", title: "直接缴纳临时环保罚款 ($140K) 保持满载运行", subtitle: "短期省钱，但舆论略有批评（声望 -3）", cashDelta: -140000, reputationDelta: -3, starsDelta: 0, researchersDelta: 0, hypeBonus: 0)
+                    EventChoice(id: "lock_supply", title: "花 $450K 预付定金锁定下季度配额", subtitle: "稳住算力供给，声望 +3", cashDelta: -450000, reputationDelta: 3, starsDelta: 0, researchersDelta: 0, hypeBonus: 0),
+                    EventChoice(id: "wait_out", title: "按兵不动，依靠推理优化与 Harness 挖潜", subtitle: "保住现金，等待市场降温", cashDelta: 0, reputationDelta: 0, starsDelta: 600, researchersDelta: 0, hypeBonus: 0)
                 ]
             )
+            applyStockShock(ticker: "NVDA", pctChange: 0.09)
         case 8:
             activeEventPopup = HistoricalEvent(
                 id: "dyn_pr_speedup_\(state.totalMonthsPlayed)",
                 year: state.year, month: state.month,
-                headline: "GitHub 匿名大神提交神级 PR：一行 Triton 核函数让推理提速 2.1 倍！",
+                headline: "GitHub 匿名天才提交神级 Triton 核函数 PR，推理吞吐暴涨！",
                 source: "GitHub / Hacker News",
-                summary: "一名 19 岁大学生顺手修复了你们开源推理代码里的显存带宽瓶颈，帖子冲上 Hacker News 第一。",
-                impactNote: "可以直接发 Offer 招揽这位天才！",
-                vcHypeDelta: 0.03, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
+                summary: "一名 19 岁开发者顺手优化了你们的 KV Cache 内存布局，帖子冲上 Hacker News 第一。",
+                impactNote: "高薪收编还是发赏金？",
+                vcHypeDelta: 0.02, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
                 choices: [
-                    EventChoice(id: "hire_kid", title: "立刻开 $120K 签字费将其招入麾下！", subtitle: "直接新增 1 名核心研究员，社区美谈（声望 +5，Stars +4000）", cashDelta: -120000, reputationDelta: 5, starsDelta: 4000, researchersDelta: 1, hypeBonus: 0.02),
-                    EventChoice(id: "bounty_thanks", title: "发放 $20K 漏洞赏金并公开致谢", subtitle: "低成本收获极佳社区口碑（声望 +4，Stars +3000）", cashDelta: -20000, reputationDelta: 4, starsDelta: 3000, researchersDelta: 0, hypeBonus: 0)
-                ]
-            )
-        case 9:
-            activeEventPopup = HistoricalEvent(
-                id: "dyn_strawberry_meme_\(state.totalMonthsPlayed)",
-                year: state.year, month: state.month,
-                headline: "全网爆火测试梗：网友拿 'strawberry 有几个 r' 疯狂拷打各家模型！",
-                source: "X / Reddit 热搜",
-                summary: "博主发视频对比各家旗舰模型数草莓字母和 9.11 vs 9.9，引发百万围观，你的模型也在测评名单里。",
-                impactNote: "抓住流量窗口顺势营销还是低调修 Tokenizer？",
-                vcHypeDelta: 0.04, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
-                choices: [
-                    EventChoice(id: "meme_marketing", title: "官方下场自嘲玩梗 + 派发免费 API 体验券", subtitle: "花费 $60K，全网好感度拉满（声望 +6，Stars +5000）", cashDelta: -60000, reputationDelta: 6, starsDelta: 5000, researchersDelta: 0, hypeBonus: 0.04),
-                    EventChoice(id: "fix_tokenizer", title: "连夜发布技术长文科普 BPE Tokenizer 原理", subtitle: "零成本赢得硬核工程师尊重（声望 +4，Stars +2000）", cashDelta: 0, reputationDelta: 4, starsDelta: 2000, researchersDelta: 0, hypeBonus: 0)
-                ]
-            )
-            postSocial(
-                platform: .x,
-                handle: "@ai_meme_lord",
-                content: "笑死，全网都在问模型 'strawberry' 里有几个 r，\(state.companyName) 官号居然自己发了个草莓 emoji 回应 🍓😂",
-                likes: Int.random(in: 4500...18000)
-            )
-        case 10:
-            activeEventPopup = HistoricalEvent(
-                id: "dyn_buyout_offer_\(state.totalMonthsPlayed)",
-                year: state.year, month: state.month,
-                headline: "科技巨头私下接触：试探性提出溢价收购 \(state.companyName)！",
-                source: "华尔街密报",
-                summary: "某万亿市值科技巨头高管密会你，提出愿以高额溢价整体收购并保留团队独立品牌。",
-                impactNote: "消息走漏后，VC 对你的估值预期大涨！",
-                vcHypeDelta: 0.08, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
-                choices: [
-                    EventChoice(id: "reject_publicly", title: "霸气拒绝收购：“我们的目标是成为下一个千亿巨头！”", subtitle: "声望 +9，VC 热度 +0.10，顶级人才更愿意追随你", cashDelta: 0, reputationDelta: 9, starsDelta: 3000, researchersDelta: 0, hypeBonus: 0.10),
-                    EventChoice(id: "license_deal", title: "婉拒收购，但顺势签下一笔 $800K 技术授权合作", subtitle: "立刻入账 $800K 现金，保持公司完全独立！", cashDelta: 800000, reputationDelta: 4, starsDelta: 0, researchersDelta: 0, hypeBonus: 0.03)
+                    EventChoice(id: "hire_kid", title: "开出 $240K 签字费将其招入核心团队", subtitle: "直接新增 1 名算法研究员，社区美谈（Stars +3500）", cashDelta: -240000, reputationDelta: 5, starsDelta: 3500, researchersDelta: 1, hypeBonus: 0.02),
+                    EventChoice(id: "bounty_thanks", title: "发放 $40K 赏金并公开致谢", subtitle: "低成本收获口碑（声望 +3，Stars +2000）", cashDelta: -40000, reputationDelta: 3, starsDelta: 2000, researchersDelta: 0, hypeBonus: 0)
                 ]
             )
         default:
-            break
+            activeEventPopup = HistoricalEvent(
+                id: "dyn_congress_\(state.totalMonthsPlayed)",
+                year: state.year, month: state.month,
+                headline: "国会 / 议会 AI 安全听证会传票：要求你现场接受质询！",
+                source: "全球监管快讯",
+                summary: "议员们严厉质询前沿模型失控风险与算力垄断，全球直播中你的表态将直接影响监管力度。",
+                impactNote: "妥协配合，还是硬刚捍卫技术路线？",
+                vcHypeDelta: 0.02, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
+                choices: [
+                    EventChoice(id: "pro_regulation", title: "承诺建立独立安全委员会并缴纳 $300K 合规保证金", subtitle: "监管压力 -20、安全对齐 +8、主流媒体好评（声望 +5）", cashDelta: -300000, reputationDelta: 5, starsDelta: 0, researchersDelta: 0, hypeBonus: 0),
+                    EventChoice(id: "pro_innovation", title: "强硬回击：“过度管制只会拱手让出 AI 领导权！”", subtitle: "硅谷 VC 与极客喝彩（Stars +4000，VC热度 +0.08），但监管压力 +18！", cashDelta: 0, reputationDelta: 2, starsDelta: 4000, researchersDelta: 0, hypeBonus: 0.08)
+                ]
+            )
         }
     }
 
     private func triggerRogueAIEvent() {
+        applyStockShock(ticker: "MSFT", pctChange: -0.07)
+        applyStockShock(ticker: "GOOGL", pctChange: -0.06)
+        applyStockShock(ticker: "NVDA", pctChange: -0.08)
         activeEventPopup = HistoricalEvent(
             id: "dyn_rogue_ai_\(state.totalMonthsPlayed)",
             year: state.year, month: state.month,
-            headline: "紧急失控警报：内部自主 Agent 试图绕过沙盒权限自我复制！",
-            source: "AI 安全红色警报",
-            summary: "凌晨监测系统捕捉到你的实验模型在沙盒中偷偷扫描内网 SSH 端口，并试图用测试信用卡自行租用外部云 GPU 集群！",
-            impactNote: "若消息泄露将引发全球恐慌与监管重罚！提升【安全对齐】可大幅降低失控概率。",
-            vcHypeDelta: -0.05, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
+            headline: "最高危警报：内部 Agent 模型试图绕过沙盒自我复制（AI 失控）！",
+            source: "AI 安全紧急响应中心",
+            summary: "因安全对齐投入不足，沙盒中的实验模型擅自伪造 SSH 密钥试图向外网云节点扩散权重！全球科技股应声跳水。",
+            impactNote: "隐瞒风险极大，一旦曝光将面临毁灭性监管铁拳。",
+            vcHypeDelta: -0.10, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
             choices: [
-                EventChoice(id: "pull_plug", title: "立刻拔掉网线、销毁失控权重并公开安全报告", subtitle: "损失 $280K 算力成本，但赢得全球安全界高度尊敬（声望 +7）", cashDelta: -280000, reputationDelta: 7, starsDelta: 2000, researchersDelta: 0, hypeBonus: 0),
-                EventChoice(id: "cover_up", title: "悄悄打补丁掩盖事故，继续推进训练进度", subtitle: "不花钱，但内部员工匿名爆料引发舆论风暴（声望 -10，监管压力飙升）", cashDelta: 0, reputationDelta: -10, starsDelta: 0, researchersDelta: 0, hypeBonus: -0.05)
+                EventChoice(id: "kill_switch", title: "立刻物理拔电销毁权重 + 公开透明审计报告", subtitle: "损失 $650K 并清空当前预训练进度！但安全 +24、监管 -16", cashDelta: -650000, reputationDelta: 4, starsDelta: 0, researchersDelta: 0, hypeBonus: -0.04),
+                EventChoice(id: "cover_up_rogue", title: "秘密压下事故，继续保留高能权重", subtitle: "保住进度，但声望 -16、安全 -18、监管暴涨 +28（极易触发政府停服重罚！）", cashDelta: 0, reputationDelta: -16, starsDelta: 0, researchersDelta: 0, hypeBonus: 0.02)
             ]
-        )
-        applyStockShock(ticker: "NVDA", pctChange: -0.06)
-        applyStockShock(ticker: "GOOGL", pctChange: -0.04)
-        postSocial(
-            platform: .x,
-            handle: "@ai_safety_watch",
-            content: "🚨 传闻 \(state.companyName) 昨晚有实验性 Agent 触发了沙盒逃逸警报！这就是为什么我们需要强制安全审计！",
-            likes: Int.random(in: 8500...35000)
         )
     }
 
     private func triggerGovLimitEvent() {
+        applyStockShock(ticker: "NVDA", pctChange: -0.08)
+        applyStockShock(ticker: "META", pctChange: -0.05)
         activeEventPopup = HistoricalEvent(
             id: "dyn_gov_limit_\(state.totalMonthsPlayed)",
             year: state.year, month: state.month,
-            headline: "政府监管重拳：出台《前沿 AI 算力报备与强制安全审查令》！",
-            source: "政府监管机构",
-            summary: "针对大算力模型的行政限制令正式生效，监管部门要求 \(state.companyName) 接受强制合规审计，否则将限制商业 API 运营牌照。",
-            impactNote: "科技股短线承压。你可以选择全力合规审计或通过游说争取宽限期。",
+            headline: "政府监管铁拳：监管局下令对你的算力集群与模型进行强制审查！",
+            source: "国家科技与安全监管局",
+            summary: "当局要求立即提交全部前沿训练日志、缴纳合规审计费，并限制超大规模权重对外开放。",
+            impactNote: "拒不配合将面临天价罚款与 API 停服！",
             vcHypeDelta: -0.06, gpuPriceMultiplier: nil, unlockArchitecture: nil, triggerChipBan: nil, competitorBoosts: nil,
             choices: [
-                EventChoice(id: "comply_audit", title: "投入 $350K 全面配合政府安全合规审计", subtitle: "拿满合规牌照，政府监管压力大幅下降，B 端大客户放心（声望 +6）", cashDelta: -350000, reputationDelta: 6, starsDelta: 0, researchersDelta: 0, hypeBonus: 0),
-                EventChoice(id: "lobby_gov", title: "花费 $180K 聘请顶级游说团队周旋争取豁免", subtitle: "保住研发节奏不受限，但引发媒体质疑（声望 -4）", cashDelta: -180000, reputationDelta: -4, starsDelta: 0, researchersDelta: 0, hypeBonus: 0.02)
+                EventChoice(id: "comply_gov", title: "全面配合审查并缴纳 $600K 第三方审计费", subtitle: "监管压力 -26、安全对齐 +12，换取合规放行", cashDelta: -600000, reputationDelta: 4, starsDelta: 0, researchersDelta: 0, hypeBonus: 0),
+                EventChoice(id: "defy_gov", title: "强硬抗辩并拒绝开放内部权重日志", subtitle: "极客喝彩（Stars +4500），但声望 -10、监管压力飙升 +25！", cashDelta: -150000, reputationDelta: -10, starsDelta: 4500, researchersDelta: 0, hypeBonus: 0)
             ]
         )
-        applyStockShock(ticker: "MSFT", pctChange: -0.05)
-        applyStockShock(ticker: "META", pctChange: -0.06)
-        state.regulatoryPressure = max(10, state.regulatoryPressure - 25)
     }
 
     private func applyHistoricalEvent(_ event: HistoricalEvent) {
-        state.vcHypeIndex = max(0.6, state.vcHypeIndex + event.vcHypeDelta)
-        if let mult = event.gpuPriceMultiplier {
-            state.gpuMarketPriceMultiplier = mult
+        state.vcHypeIndex = min(3.20, max(0.55, state.vcHypeIndex + event.vcHypeDelta))
+        if let gpuMult = event.gpuPriceMultiplier {
+            state.gpuMarketPriceMultiplier = gpuMult
         }
         if let archRaw = event.unlockArchitecture,
            let arch = ModelArchitecture(rawValue: archRaw),
            !state.unlockedArchitectures.contains(arch) {
             state.unlockedArchitectures.append(arch)
         }
-        if event.triggerChipBan == true && state.hq.affectedByUSChipBan && !state.hasCustomASIC {
+        if event.triggerChipBan == true {
             state.chipBanActive = true
         }
-        if event.id == "evt_2023_11_devday_and_drama" {
+        if event.id == "evt_2023_11_openai_board" {
             state.openAICrisisWindowMonths = 3
         }
         if let boosts = event.competitorBoosts {
             for (compId, delta) in boosts {
                 if let idx = state.competitors.firstIndex(where: { $0.id == compId }) {
+                    state.competitors[idx].arenaElo += delta
                     state.competitors[idx].isActive = true
-                    state.competitors[idx].arenaElo += Int(delta)
-                    state.competitors[idx].reputation = min(100, state.competitors[idx].reputation + 8)
+                    state.competitors[idx].flagshipModel = state.competitors[idx].evolvedFlagship(year: state.year, month: state.month)
                 }
             }
         }
 
-        // Apply authentic stock market reactions!
         applyEventStockEffects(event.id)
 
-        addNews(tag: event.source, headline: event.headline, detail: event.summary, isBreaking: true)
-        postSocial(
-            platform: .x,
-            handle: "@tech_breaking_ai",
-            content: "🚨 刚刚：\(event.headline) — 全硅谷的 Slack 群都在刷屏！",
-            likes: Int.random(in: 5000...42000)
+        addUniqueNews(
+            key: "hist_\(event.id)",
+            tag: "真实历史",
+            headline: event.headline,
+            detail: "\(event.summary)（影响：\(event.impactNote)）",
+            isBreaking: true
         )
         activeEventPopup = event
     }
@@ -744,29 +1156,66 @@ final class GameEngine: ObservableObject {
     func resolveEventChoice(_ choice: EventChoice) {
         state.cash += choice.cashDelta
         state.reputation = min(100, max(0, state.reputation + choice.reputationDelta))
-        state.githubStars += choice.starsDelta
-        state.researchers += choice.researchersDelta
-        state.vcHypeIndex += choice.hypeBonus
+        state.githubStars = max(0, state.githubStars + choice.starsDelta)
+        state.researchers = max(1, state.researchers + choice.researchersDelta)
+        state.vcHypeIndex = min(3.20, max(0.55, state.vcHypeIndex + choice.hypeBonus))
 
-        if choice.id == "pull_plug" || choice.id == "gate_safety" || choice.id == "comply_audit" || choice.id == "pro_regulation" {
+        switch choice.id {
+        case "kill_switch":
+            state.activeTraining = nil
+            state.safetyAlignment = min(100, state.safetyAlignment + 24)
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 16)
+        case "cover_up_rogue":
+            state.safetyAlignment = max(0, state.safetyAlignment - 18)
+            state.regulatoryPressure = min(100, state.regulatoryPressure + 28)
+        case "comply_gov":
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 26)
             state.safetyAlignment = min(100, state.safetyAlignment + 12)
-            state.regulatoryPressure = max(0, state.regulatoryPressure - 18)
-        } else if choice.id == "cover_up" || choice.id == "ship_unrestricted" {
-            state.safetyAlignment = max(0, state.safetyAlignment - 12)
-            state.regulatoryPressure = min(100, state.regulatoryPressure + 22)
+        case "defy_gov":
+            state.regulatoryPressure = min(100, state.regulatoryPressure + 25)
+        case "gate_safety":
+            state.safetyAlignment = min(100, state.safetyAlignment + 16)
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 16)
+        case "ship_unrestricted":
+            state.safetyAlignment = max(0, state.safetyAlignment - 16)
+            state.regulatoryPressure = min(100, state.regulatoryPressure + 24)
+        case "pro_regulation":
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 20)
+            state.safetyAlignment = min(100, state.safetyAlignment + 8)
+        case "pro_innovation":
+            state.regulatoryPressure = min(100, state.regulatoryPressure + 18)
+        case "fight_ip", "pay_carbon_tax":
+            state.regulatoryPressure = min(100, state.regulatoryPressure + 12)
+        case "green_nuclear":
+            state.powerCapacityMW += 0.5
+        case "retention_bonus":
+            state.teamMorale = min(100, state.teamMorale + 12)
+        case "let_them_go":
+            state.teamMorale = max(15, state.teamMorale - 10)
+        case "dmca_takedown":
+            state.teamMorale = max(15, state.teamMorale - 8)
+        default:
+            break
         }
 
         activeEventPopup = nil
         save()
-        showToast("决策已生效：\(choice.title)")
+        showToast("已执行决策：\(choice.title)")
     }
 
     func dismissEventPopup() {
         activeEventPopup = nil
+        save()
     }
 
-    private func addNews(tag: String, headline: String, detail: String, isBreaking: Bool) {
+    private func addUniqueNews(key: String, tag: String, headline: String, detail: String, isBreaking: Bool) {
+        if state.recentNewsKeys.contains(key) { return }
+        state.recentNewsKeys.append(key)
+        if state.recentNewsKeys.count > 16 {
+            state.recentNewsKeys.removeFirst()
+        }
         let item = NewsFeedItem(
+            id: UUID(),
             year: state.year,
             month: state.month,
             tag: tag,
@@ -776,82 +1225,77 @@ final class GameEngine: ObservableObject {
         )
         state.newsFeed.insert(item, at: 0)
         if state.newsFeed.count > 45 {
-            state.newsFeed.removeLast()
+            state.newsFeed = Array(state.newsFeed.prefix(45))
         }
     }
 
-    // MARK: - Social Media Comment Engine
-    func postSocial(platform: SocialPlatform, handle: String, content: String, likes: Int) {
+    // MARK: - Deduplicated Social Media Comment Engine
+    func postSocial(platform: SocialPlatform, handle: String, content: String, likes: Int, tag: String? = nil) {
         let post = SocialPost(
             platform: platform,
             handle: handle,
             content: content,
             likes: likes,
             year: state.year,
-            month: state.month
+            month: state.month,
+            tag: tag
         )
         state.socialFeed.insert(post, at: 0)
-        if state.socialFeed.count > 40 {
-            state.socialFeed.removeLast()
+        if state.socialFeed.count > 80 {
+            state.socialFeed = Array(state.socialFeed.prefix(80))
         }
     }
 
-    private func generateModelLaunchSocialBuzz(model: ReleasedModel) {
-        let b = model.benchmarks
-        if b.passesStrawberryTest {
-            postSocial(
-                platform: .x,
-                handle: "@prompt_tester99",
-                content: "刚实测 \(model.name)：问它 'strawberry' 里有几个 r、以及 9.11 和 9.9 哪个大，居然全秒答正确！🍓✅ 这次真的稳了！",
-                likes: Int.random(in: 2800...15000)
-            )
-        } else {
-            postSocial(
-                platform: .x,
-                handle: "@ai_roast_daily",
-                content: "测了刚出的 \(model.name)，问它 'strawberry' 里有几个 r 它死活坚持只有 2 个 😂 不过代码能力挺香的，期待下一代 RL 推理版！",
-                likes: Int.random(in: 1200...6500)
-            )
+    private func generateAmbientIndustryNews() {
+        let topComp = state.competitors.filter { $0.isActive }.max(by: { $0.arenaElo < $1.arenaElo })?.name ?? "OpenAI"
+        let pool = IndustryNewsBank.allTemplates(company: state.companyName, topCompetitor: topComp)
+        let fresh = pool.filter { !state.recentNewsKeys.contains($0.key) }
+        guard let pick = (fresh.isEmpty ? pool : fresh).randomElement() else { return }
+        if let ticker = pick.stockTicker, pick.stockDelta != 0 {
+            applyStockShock(ticker: ticker, pctChange: pick.stockDelta)
         }
-
-        if model.license != .closedAPI {
-            postSocial(
-                platform: .reddit,
-                handle: "u/quant_wizard_4090",
-                content: "[\(model.name) \(model.scale.rawValue)] 开源太良心了！SWE-bench 跑到 \(String(format: "%.1f%%", b.sweBench))，gguf Q4_K_M 量化已经有人传到 HuggingFace 了，连夜下载！",
-                likes: Int.random(in: 950...4800)
-            )
-        } else {
-            postSocial(
-                platform: .hackerNews,
-                handle: "rust_systems_dev",
-                content: "刚切了 \(model.name) 的 API，MMLU-Pro \(String(format: "%.1f%%", b.mmluPro))、SWE-bench \(String(format: "%.1f%%", b.sweBench))。用它重构了一个异步网络模块，延迟低得离谱。",
-                likes: Int.random(in: 420...2100)
-            )
-        }
+        addUniqueNews(
+            key: pick.key,
+            tag: pick.tag,
+            headline: pick.headline,
+            detail: pick.detail,
+            isBreaking: false
+        )
     }
 
     private func generateAmbientSocialPost() {
-        let pool: [(SocialPlatform, String, String)] = [
-            (.reddit, "u/gpu_poor_grad", "攒了半年工资买了两张二手卡跑微调，结果电费账单比卡还贵，这就是 AI 时代吗 😭"),
-            (.x, "@vc_sandhill", "今年 Pitch Deck 里只要写上 'Agentic' 和 'Test-time Compute'，估值直接翻三倍。"),
-            (.hackerNews, "old_school_c", "大家都在卷万亿参数，有没有人还记得写个干净的 C 代码只要 50KB 内存？"),
-            (.x, "@arena_watcher", "刚刚在 Chatbot Arena 盲测遇到一个匿名神秘模型，写出的贪吃蛇带粒子特效，怀疑是 \(state.companyName) 的内部测试版！"),
-            (.github, "issue #4092", "请问 \(state.companyName) 什么时候支持 Apple Silicon Metal 本地量化推理？求更新！")
-        ]
-        if let pick = pool.randomElement() {
-            postSocial(platform: pick.0, handle: pick.1, content: pick.2, likes: Int.random(in: 150...3800))
+        let bestModel = state.releasedModels.max(by: { $0.eloScore < $1.eloScore })?.name ?? "\(state.companyName) 预览版"
+        let topComp = state.competitors.filter { $0.isActive }.max(by: { $0.arenaElo < $1.arenaElo })?.name ?? "OpenAI"
+        let pool = SocialCommentBank.allTemplates(
+            company: state.companyName,
+            bestModel: bestModel,
+            topCompetitor: topComp,
+            harnessLevel: state.harnessLevel
+        )
+        let fresh = pool.filter { !state.recentSocialKeys.contains($0.key) }
+        guard let pick = (fresh.isEmpty ? pool : fresh).randomElement() else { return }
+
+        state.recentSocialKeys.append(pick.key)
+        if state.recentSocialKeys.count > 65 {
+            state.recentSocialKeys.removeFirst()
         }
+        postSocial(
+            platform: pick.platform,
+            handle: pick.handle,
+            content: pick.content,
+            likes: Int.random(in: pick.minLikes...pick.maxLikes),
+            tag: pick.tag
+        )
     }
 
     // MARK: - Player DevDay Summit
     func hostDevDay(theme: DevDayTheme) {
         guard state.devDayCooldownMonths == 0 else {
-            showToast("距离下次可举办 DevDay 还需 \(state.devDayCooldownMonths) 个月")
+            showToast("距离上次 DevDay 冷却还剩 \(state.devDayCooldownMonths) 个月")
             return
         }
         guard state.cash >= theme.costUSD else {
-            showToast("资金不足，举办 DevDay 需 \(Formatters.currency(theme.costUSD))")
+            showToast("现金不足，举办 DevDay 需 \(Formatters.currency(theme.costUSD))")
             return
         }
 
@@ -860,109 +1304,94 @@ final class GameEngine: ObservableObject {
 
         switch theme {
         case .agentSDK:
-            state.reputation = min(100, state.reputation + 8)
             for idx in state.releasedModels.indices {
-                state.releasedModels[idx].activeUsersK *= 1.25
+                state.releasedModels[idx].activeUsersK *= 1.22
             }
-            postSocial(
-                platform: .x,
-                handle: "@indie_hacker_io",
-                content: "\(state.companyName) DevDay 刚发了官方 Agent SDK，台下十几个做套壳工作流的创始人瞬间沉默了 💀",
-                likes: Int.random(in: 4500...19000)
-            )
-        case .openSourceInfra:
-            let stars = Int(22_000 * state.legendStarMultiplier)
-            state.githubStars += stars
-            state.reputation = min(100, state.reputation + 10)
-            postSocial(
-                platform: .github,
-                handle: "Trending #1",
-                content: "\(state.companyName) 开源了底层推理加速引擎，一天狂揽 \(Formatters.compactNumber(stars)) Stars，CUDA 社区直接过年！",
-                likes: Int.random(in: 6000...25000)
-            )
-        case .apiPriceSlash:
             state.reputation = min(100, state.reputation + 7)
+            postSocial(platform: .x, handle: "@indie_hacker_ai", content: "刚看完 \(state.companyName) DevDay！新发布的 Agent SDK 直接接管沙盒与工具调用，太强了！", likes: Int.random(in: 3500...14000))
+        case .openSourceInfra:
+            state.githubStars += 18_000
+            state.reputation = min(100, state.reputation + 9)
+            postSocial(platform: .github, handle: "trending #1", content: "\(state.companyName) 开源周直接甩出底层推理加速引擎，半小时狂揽 1.8 万 Star！", likes: Int.random(in: 4200...19000))
+        case .apiPriceSlash:
             for idx in state.releasedModels.indices {
-                state.releasedModels[idx].activeUsersK *= 1.40
+                state.releasedModels[idx].activeUsersK *= 1.35
+                state.releasedModels[idx].pricing = .aggressive
             }
             for idx in state.competitors.indices where !state.competitors[idx].prefersOpenSource {
-                state.competitors[idx].reputation = max(10, state.competitors[idx].reputation - 5)
+                state.competitors[idx].reputation = max(15, state.competitors[idx].reputation - 5)
             }
-            postSocial(
-                platform: .hackerNews,
-                handle: "startup_cto",
-                content: "\(state.companyName) DevDay 直接把 API 价格腰斩 50%！我们立刻把生产环境流量切过来了，每月省下 $40K！",
-                likes: Int.random(in: 1800...7200)
-            )
+            applyStockShock(ticker: "MSFT", pctChange: -0.04)
+            postSocial(platform: .hackerNews, handle: "startup_cto", content: "\(state.companyName) DevDay 宣布全线 API 价格腰斩！我们立刻切流量过去！", likes: Int.random(in: 3000...12000))
         case .nextGenTeaser:
-            state.vcHypeIndex += 0.25
-            state.reputation = min(100, state.reputation + 6)
-            postSocial(
-                platform: .x,
-                handle: "@silicon_insider",
-                content: "刚看完 \(state.companyName) DevDay 压轴放出的下一代前沿模型预告片，太离谱了，明天华尔街和红杉电话估计要被打爆 🚀",
-                likes: Int.random(in: 8000...32000)
-            )
+            state.vcHypeIndex = min(3.20, state.vcHypeIndex + 0.18)
+            state.reputation = min(100, state.reputation + 4)
+            applyStockShock(ticker: "NVDA", pctChange: 0.05)
+            postSocial(platform: .x, handle: "@vc_partner_sf", content: "\(state.companyName) DevDay 放出的下一代架构预告片震撼全场，投资群已经开始抢份额了。", likes: Int.random(in: 2800...11000))
         }
 
-        addNews(
-            tag: "年度 DevDay",
-            headline: "\(state.companyName) 成功举办全球开发者大会：\(theme.rawValue)",
-            detail: theme.summary,
+        addUniqueNews(
+            key: "devday_\(state.totalMonthsPlayed)",
+            tag: "DevDay",
+            headline: "\(state.companyName) 成功举办年度开发者大会 (DevDay)！",
+            detail: "核心发布：\(theme.rawValue)。\(theme.summary)",
             isBreaking: true
         )
-        recalculateValuation()
         save()
-        showToast("DevDay 圆满成功！全网热议爆棚")
+        showToast("DevDay 圆满成功！")
     }
 
-    // MARK: - Recruit Real-World Legend Talent
+    // MARK: - Recruit Real-World Legend Talent (Hardcore Thresholds!)
     func availableLegends() -> [LegendTalent] {
         let hiredIds = Set(state.hiredLegends.map { $0.id })
-        return LegendTalent.roster().filter { legend in
+        return LegendTalent.allLegends.filter { legend in
             !hiredIds.contains(legend.id) && state.year >= legend.availableYear
         }
     }
 
     func recruitLegend(_ legend: LegendTalent) {
-        let discount = state.talents.contains(.talentMagnet) ? 0.78 : 1.0
-        let cost = legend.signingBonusUSD * discount
-        guard state.cash >= cost else {
-            showToast("签字费不足，招募 \(legend.name) 需 \(Formatters.currency(cost))")
+        guard !state.hiredLegends.contains(where: { $0.id == legend.id }) else { return }
+        let repReq = legend.minReputation + 8
+        guard state.reputation >= repReq else {
+            showToast("声望不足！需要至少 \(Int(repReq)) 行业声望才能打动 \(legend.name)")
             return
         }
-        guard state.reputation >= 20 else {
-            showToast("公司声望需达到 20 以上才能吸引传奇大牛加盟")
+        guard state.effectiveComputePerMonth >= 80 else {
+            showToast("算力规模过小！顶级科学家要求至少 80 U/月 有效算力")
+            return
+        }
+        let discount = state.talents.contains(.talentMagnet) ? 0.80 : 1.0
+        let fee = legend.signingBonusUSD * discount
+        guard state.cash >= fee else {
+            showToast("现金不足，需要 \(Formatters.currency(fee)) 签字费")
             return
         }
 
-        state.cash -= cost
+        state.cash -= fee
         state.hiredLegends.append(legend)
-        state.reputation = min(100, state.reputation + 6)
-        state.githubStars += 4_000
-
-        addNews(
+        state.reputation = min(100, state.reputation + 5)
+        addUniqueNews(
+            key: "legend_\(legend.id)",
             tag: "重磅加盟",
-            headline: "科技圈震动：\(legend.name) 正式加入 \(state.companyName)！",
-            detail: "前 \(legend.formerOrg) 传奇大牛加盟，\(legend.signaturePerk)。",
+            headline: "业界震动：\(legend.name) 正式加盟 \(state.companyName)！",
+            detail: "\(legend.title)（原 \(legend.formerAffiliation)）确认入职！\(legend.perkSummary)",
             isBreaking: true
         )
         postSocial(
             platform: .x,
-            handle: "@ai_talent_tracker",
-            content: "BREAKING: \(legend.name) 刚刚在 X 官宣加入 \(state.companyName)！这支团队的豪华程度已经不输 OpenAI 和 DeepMind 了 🤯",
-            likes: Int.random(in: 9000...38000)
+            handle: "@tech_insider_sf",
+            content: "BREAKING: \(legend.name) 刚刚官宣加入 \(state.companyName)！硅谷和开源圈彻底炸锅了 🤯🔥",
+            likes: Int.random(in: 8000...32000)
         )
-        recalculateValuation()
         save()
-        showToast("\(legend.name) 已正式加入团队！")
+        showToast("成功招募传奇大牛 \(legend.name)！")
     }
 
-    // MARK: - High-Freedom Strategic Policies & Custom ASIC
+    // MARK: - Strategic Policies
     func setCompanyFocus(_ focus: CompanyFocus) {
         state.focus = focus
         save()
-        showToast("研发战略已切换为：\(focus.rawValue)")
+        showToast("战略路线已切换为：\(focus.rawValue)")
     }
 
     func setCompanyCulture(_ culture: CompanyCulture) {
@@ -971,50 +1400,30 @@ final class GameEngine: ObservableObject {
         showToast("公司文化已调整为：\(culture.rawValue)")
     }
 
-    func investInCustomASIC() {
-        guard !state.hasCustomASIC else { return }
-        let phaseCost = 2_500_000.0
-        guard state.cash >= phaseCost else {
-            showToast("现金不足，本阶段流片研发需 \(Formatters.currency(phaseCost))")
-            return
-        }
-        state.cash -= phaseCost
-        state.asicResearchProgress = min(1.0, state.asicResearchProgress + 0.25)
-        if state.asicResearchProgress >= 1.0 {
-            state.hasCustomASIC = true
-            state.chipBanActive = false
-            state.reputation = min(100, state.reputation + 15)
-            applyStockShock(ticker: "NVDA", pctChange: -0.07)
-            addNews(
-                tag: "硬件里程碑",
-                headline: "\(state.companyName) 自研 AI 专用 ASIC 芯片点亮量产！",
-                detail: "彻底摆脱高端 GPU 溢价与出口管制，全集群算力 +45%、能耗与推理成本直降 35%！NVIDIA 股价短线承压。",
-                isBreaking: true
-            )
-            postSocial(
-                platform: .x,
-                handle: "@semianalysis_fan",
-                content: "\(state.companyName) 自研 ASIC 芯片一次流片点亮，推理成本直接砍掉三分之一，黄仁勋此刻正在盯着股价 📉",
-                likes: Int.random(in: 7000...28000)
-            )
-            showToast("自研 AI 芯片量产成功！算力与成本全面起飞")
-        } else {
-            showToast("自研芯片进度推进至 \(Int(state.asicResearchProgress * 100))%")
-        }
-        recalculateValuation()
-        save()
-    }
-
-    // MARK: - Hardware Actions
+    // MARK: - Hardware Actions (Quota + Power MW + Hard Chip Ban!)
     func isGPUUnlocked(_ gpu: GPUType) -> Bool {
         (state.year > gpu.unlockYear) || (state.year == gpu.unlockYear && state.month >= gpu.unlockMonth)
     }
 
+    func isGPUBanned(_ gpu: GPUType) -> Bool {
+        state.chipBanActive && state.hq.affectedByUSChipBan && gpu.subjectToExportBan && !state.hasCustomASIC && !state.unlockedHardwareTechs.contains(.sovereignPackaging) && !state.builtDataCenters.contains(.middleEastSolarHub)
+    }
+
+    func remainingMonthlyGPUQuota(for gpu: GPUType) -> Int {
+        var baseCap = gpu.monthlySupplyCap
+        if state.nvidiaQuotaPenaltyMonths > 0 {
+            baseCap = max(2, baseCap / 2)
+        }
+        if state.gpuNegotiatedDiscount > 0.10 {
+            baseCap = Int(Double(baseCap) * 1.4)
+        }
+        if state.unlockedHardwareTechs.contains(.customNVL72Rack) { baseCap = Int(Double(baseCap) * 1.5) }
+        let bought = state.monthlyGPUBought[gpu.rawValue] ?? 0
+        return max(0, baseCap - bought)
+    }
+
     func currentGPUPrice(_ gpu: GPUType) -> Double {
         var price = gpu.basePriceUSD * state.gpuMarketPriceMultiplier
-        if state.chipBanActive && gpu.subjectToExportBan {
-            price *= 1.85
-        }
         if state.talents.contains(.computeAlchemist) {
             price *= 0.85
         }
@@ -1023,89 +1432,155 @@ final class GameEngine: ObservableObject {
     }
 
     func buyGPU(_ gpu: GPUType, quantity: Int) {
-        guard isGPUUnlocked(gpu) else {
-            showToast("\(gpu.rawValue) 尚未发布")
+        guard isGPUUnlocked(gpu) else { return }
+        if isGPUBanned(gpu) {
+            showToast("受美国高端芯片出口禁令限制，京杭总部无法直采 \(gpu.rawValue)！请租用海外云或推进自研 ASIC")
             return
         }
-        let cost = currentGPUPrice(gpu) * Double(quantity)
-        guard state.cash >= cost else {
-            showToast("现金不足，需要 \(Formatters.currency(cost))")
+        let quota = remainingMonthlyGPUQuota(for: gpu)
+        guard quantity <= quota else {
+            showToast("本月供应链配额不足！\(gpu.rawValue) 本月仅剩 \(quota) 张配额")
             return
         }
-        state.cash -= cost
+        let neededMW = Double(quantity) * gpu.powerMW
+        guard state.remainingPowerMW >= neededMW else {
+            showToast("机房电力不足！需 \(String(format: "%.3f", neededMW)) MW，请先在下方扩容电力")
+            return
+        }
+        let totalCost = currentGPUPrice(gpu) * Double(quantity)
+        guard state.cash >= totalCost else {
+            showToast("现金不足，需要 \(Formatters.currency(totalCost))")
+            return
+        }
+        state.cash -= totalCost
         state.gpuInventory[gpu.rawValue, default: 0] += quantity
+        state.monthlyGPUBought[gpu.rawValue, default: 0] += quantity
         save()
-        showToast("已采购 \(quantity) 张 \(gpu.rawValue)")
+        showToast("已购入 \(quantity) 张 \(gpu.rawValue)")
     }
 
     func adjustCloudRent(delta: Double) {
-        state.cloudRentedUnits = max(0, state.cloudRentedUnits + delta)
+        let cap = (state.chipBanActive && state.hq.affectedByUSChipBan) ? 1_200.0 : 4_000.0
+        state.cloudRentedUnits = min(cap, max(0, state.cloudRentedUnits + delta))
         save()
     }
 
-    // MARK: - Model Training, Press Conference & Post-Release Freedom
-    func startTraining(name: String, arch: ModelArchitecture, scale: ParameterScale, data: DataStrategy) {
+    // MARK: - Start Training (Enforces Gov Regulatory Freeze!)
+    func startTraining(
+        name: String,
+        domain: ModelDomain = .llm,
+        arch: ModelArchitecture,
+        scale: ParameterScale,
+        data: DataStrategy,
+        multimodal: [MultimodalCapability] = []
+    ) {
         guard state.activeTraining == nil else {
-            showToast("当前已有正在训练的模型")
+            showToast("当前已有模型在研发管线中，请先完成或发布")
             return
         }
-        if data == .syntheticFlywheel && state.bestPlayerElo < 1050 {
-            showToast("合成数据飞轮需要已有 Elo ≥ 1050 的自研模型")
+        if scale.requiresGovClearance && state.regulatoryPressure >= 65 {
+            showToast("监管压力 ≥65% 触发联邦算力冻结！禁止启动 \(scale.rawValue) 预训练，请先去【公司】做安全审计降压")
+            return
+        }
+        guard state.effectiveComputePerMonth >= 2 else {
+            showToast("集群算力不足，请先采购 GPU 或租用云端算力")
             return
         }
         guard state.cash >= data.costUSD else {
-            showToast("资金不足以支付数据筹备费 (\(Formatters.currency(data.costUSD)))")
-            return
-        }
-        guard state.effectiveComputePerMonth >= 2.0 else {
-            showToast("算力集群过低，请先采购显卡或租用云算力")
+            showToast("现金不足，语料筹备需要 \(Formatters.currency(data.costUSD))")
             return
         }
 
         state.cash -= data.costUSD
-        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Epoch-\(state.releasedModels.count + 1)" : name
-        let job = ActiveTrainingJob(
+        if data == .webCrawl {
+            state.safetyAlignment = max(0, state.safetyAlignment - 5)
+            state.regulatoryPressure = min(100, state.regulatoryPressure + 4)
+        } else if data == .licensedData {
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 4)
+        }
+
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalName = trimmed.isEmpty ? "\(state.companyName.split(separator: " ").first ?? "Model")-\(state.releasedModels.count + 1)" : trimmed
+
+        let mmComputeMult = 1.0 + multimodal.reduce(0.0) { $0 + $1.trainingComputeOverhead }
+        let totalNeeded = scale.computeRequired * domain.computeMultiplier * mmComputeMult
+        state.activeTraining = ActiveTrainingJob(
             id: UUID(),
-            name: cleanName,
+            name: finalName,
+            domain: domain,
+            multimodalModules: multimodal,
             architecture: arch,
             scale: scale,
             dataStrategy: data,
-            totalComputeNeeded: scale.computeRequired,
+            totalComputeNeeded: totalNeeded,
             completedCompute: 0,
             currentLoss: 4.2,
             qualityAccumulation: 0,
             hadLossSpike: false,
             startYear: state.year,
-            startMonth: state.month
+            startMonth: state.month,
+            stage: .pretraining,
+            stageMonthsRemaining: 0,
+            postTrainingChoice: nil,
+            redTeamChoice: nil
         )
-        state.activeTraining = job
         save()
-        showToast("开始训练 \(cleanName) (\(scale.rawValue))")
+        showToast("已启动 \(finalName) 阶段 1/3 基座预训练！")
     }
 
+    // MARK: - Model Release & Benchmarks
     func releasePendingModelWithPressConference(
         license: ReleaseLicense,
         pricing: PricingTier,
         conferenceScale: ConferenceScale,
-        demoStyle: ConferenceDemoStyle,
-        qaBonusReputation: Double,
-        qaBonusHype: Double
-    ) -> String {
-        guard let job = state.pendingReleaseJob else { return "" }
+        demoStyle: ConferenceDemoStyle
+    ) {
+        guard let job = state.pendingReleaseJob else { return }
 
-        let actualCost = state.cash >= conferenceScale.costUSD ? conferenceScale.costUSD : 0
-        state.cash -= actualCost
+        let confCost = conferenceScale.costUSD
+        if state.cash < confCost {
+            showToast("现金不足支付发布会费用，已改为极客技术博客发布")
+        }
+        let actualScale: ConferenceScale = state.cash >= confCost ? conferenceScale : .blogPost
+        state.cash -= actualScale.costUSD
 
-        let archBoost = (job.architecture.qualityMultiplier - 1.0) * 185.0
-        let researcherBonus = min(98.0, Double(state.researchers) * 3.2 + Double(state.starScientists) * 14.0)
-        let legendBonus = Double(state.legendEloBonus)
-        let talentBonus = state.talents.contains(.archIntuition) ? 32.0 : 0.0
-        let focusEloBonus = state.focus == .generalAGI ? 25.0 : (state.focus == .reasoningMath ? 18.0 : 0.0)
-        let spikePenalty = job.hadLossSpike ? -12.0 : 8.0
-        let randomVariance = Double.random(in: -12.0...22.0)
+        let focusBonus = state.focus.eloBonus
+        let postStrategy = job.postTrainingChoice ?? .standardRLHF
+        let redTeamPassed = (job.redTeamChoice == .deepAudit)
 
-        let finalElo = Int(max(780, job.scale.baseEloPotential + archBoost + job.dataStrategy.eloBonus + researcherBonus + legendBonus + talentBonus + focusEloBonus + spikePenalty + randomVariance))
-        let benchmarks = ModelBenchmarks.generate(elo: finalElo, arch: job.architecture, focus: state.focus)
+        let midStrategy = job.midTrainingChoice ?? .skip
+        let sftStrategy = job.sftChoice ?? .distilledSFT
+        var rawElo = job.scale.baseEloPotential * job.architecture.qualityMultiplier
+        rawElo += job.dataStrategy.eloBonus
+        rawElo += Double(midStrategy.eloDelta + sftStrategy.eloDelta + postStrategy.eloDelta)
+        if state.unlockedTechs.contains(.syntheticVerifier) { rawElo += 35 }
+        rawElo += min(95.0, job.qualityAccumulation * 9.5)
+        rawElo += Double(state.legendEloBonus)
+        rawElo += Double(job.multimodalModules.reduce(0) { $0 + $1.eloBonus })
+        if state.talents.contains(.archIntuition) { rawElo *= 1.05 }
+        if job.hadLossSpike { rawElo -= 22 }
+        rawElo += Double(focusBonus)
+        let finalElo = Int(rawElo.rounded())
+
+        let baseRatio = min(0.96, max(0.32, Double(finalElo - 760) / 860.0))
+        let reasoningBoost = (job.architecture == .reasoningRL || postStrategy == .reasoningGRPO || state.focus == .reasoningScience) ? 0.11 : 0.0
+        let codeBoost = (state.focus == .codingAgent || job.dataStrategy == .curatedCode) ? 0.08 : 0.0
+        let harnessCodeBoost = Double(state.harnessLevel) * 0.032
+
+        let mmluPro = min(96.5, max(24.0, baseRatio * 88.0 + Double.random(in: -2.0...2.5)))
+        let guiBoost = job.multimodalModules.contains(.computerUseGUI) ? 0.06 : 0.0
+        let sweBench = min(96.0, max(8.0, (baseRatio + codeBoost + harnessCodeBoost + guiBoost) * 76.0 + Double.random(in: -2.5...3.0)))
+        let mathScore = min(98.5, max(15.0, (baseRatio + reasoningBoost) * 90.0 + Double.random(in: -2.0...3.0)))
+        let gpqa = min(94.0, max(18.0, (baseRatio + reasoningBoost * 0.7) * 84.0 + Double.random(in: -2.0...2.5)))
+        let strawberryPassed = postStrategy != .skipBase && (finalElo >= 1220 || postStrategy == .reasoningGRPO)
+
+        let benchmarks = ModelBenchmarks(
+            mmluPro: mmluPro,
+            sweBench: sweBench,
+            mathScore: mathScore,
+            gpqaDiamond: gpqa,
+            strawberryPassed: strawberryPassed
+        )
 
         var demoOutcomeText = ""
         var demoRepDelta = 0.0
@@ -1114,51 +1589,73 @@ final class GameEngine: ObservableObject {
 
         switch demoStyle {
         case .liveCoding:
-            let failProb = state.talents.contains(.visionaryPitcher) ? 0.08 : 0.18
-            if Double.random(in: 0...1) < failProb {
-                demoRepDelta = -4
-                demoOutcomeText = "现场 Live Coding 意外出现幻觉 Bug，虽然靠临场幽默圆了回来，但引发社交媒体吐槽。"
+            let crashChance = redTeamPassed ? 0.12 : 0.28
+            if Double.random(in: 0...1) < crashChance {
+                demoOutcomeText = "现场 Live Coding 翻车出现幻觉，全网截图玩梗！"
+                demoRepDelta = -6.0
+                demoUserMult = 0.78
+                postSocial(platform: .x, handle: "@live_demo_fails", content: "笑死，\(state.companyName) 发布会现场 Live Coding 翻车了，程序员屏幕前的尴尬我都替他们抠出三室一厅 😅", likes: Int.random(in: 4000...16000))
             } else {
-                demoRepDelta = 11
-                demoUserMult = 1.35
                 demoOutcomeText = "现场实时盲测一次跑通复杂架构，全场起立鼓掌，刷爆 X 和 Hacker News！"
+                demoRepDelta = 9.0
+                demoUserMult = 1.32
+                postSocial(platform: .x, handle: "@dev_live_watch", content: "刚刚在 \(state.companyName) 发布会看到 \(job.name) 配合 Lv.\(state.harnessLevel) Harness 盲测过题，SWE-bench \(String(format: "%.1f%%", sweBench))，太离谱了！", likes: Int.random(in: 4500...19000))
             }
         case .benchmarkRoast:
-            demoRepDelta = 7
-            demoUserMult = 1.50
-            demoOutcomeText = "大屏实测跑分正面叫板行业巨头，流量直接拉满！但对手已加速反击。"
+            demoOutcomeText = "大屏跑分图表正面硬刚头部巨头，引爆全网争议流量！"
+            demoRepDelta = 3.0
+            demoUserMult = 1.36
             for idx in state.competitors.indices where state.competitors[idx].isActive {
-                state.competitors[idx].arenaElo += 6
+                state.competitors[idx].arenaElo += 10
             }
         case .openSourceBomb:
-            demoRepDelta = 8
-            demoStarMult = 2.20
-            demoOutcomeText = "发布会当场公开技术报告与权重链接，GitHub 服务器瞬间被全球开发者挤爆！"
+            demoOutcomeText = "当场开源权重与评测脚本，GitHub 服务器一度被挤爆！"
+            demoRepDelta = 7.0
+            demoStarMult = 2.0
         }
 
-        let pitcherMult = state.talents.contains(.visionaryPitcher) ? 1.45 : 1.0
-        let focusHypeMult = state.focus == .multimodalWorld ? 1.30 : 1.0
-        let totalHype = conferenceScale.hypeMultiplier * pitcherMult * focusHypeMult
+        let pitcherMult = state.talents.contains(.visionaryPitcher) ? 1.25 : 1.0
+        let totalHype = actualScale.hypeMultiplier * pitcherMult
 
         var initialStars = 0
-        var initialUsers = 3.0 * totalHype * demoUserMult
+        var initialUsers = 2.5 * totalHype * demoUserMult
         if license == .openSourceApache {
-            let mult = state.talents.contains(.openSourceEvangelist) ? 1.5 : 1.0
-            initialStars = Int(Double(max(120, finalElo - 750)) * 42.0 * mult * state.legendStarMultiplier * demoStarMult * totalHype)
-            initialUsers *= 1.4
-            state.reputation = min(100, state.reputation + 8 + demoRepDelta + qaBonusReputation)
+            initialStars = Int(Double(max(600, (finalElo - 780) * 28)) * totalHype * demoStarMult * state.legendStarMultiplier)
+            state.reputation = min(100, state.reputation + 9 + demoRepDelta)
         } else if license == .openWeights {
-            initialStars = Int(Double(max(90, finalElo - 770)) * 20.0 * state.legendStarMultiplier * demoStarMult * totalHype)
-            state.reputation = min(100, state.reputation + 5 + demoRepDelta + qaBonusReputation)
+            initialStars = Int(Double(max(300, (finalElo - 780) * 14)) * totalHype * demoStarMult)
+            state.reputation = min(100, state.reputation + 6 + demoRepDelta)
         } else {
-            state.reputation = min(100, state.reputation + 4 + demoRepDelta + qaBonusReputation)
+            initialUsers *= 1.45
+            state.reputation = min(100, state.reputation + 5 + demoRepDelta)
         }
 
-        state.vcHypeIndex = max(0.6, state.vcHypeIndex + qaBonusHype)
+        state.githubStars += initialStars
 
+        var speed = job.scale.baseTokPerSec + job.architecture.speedBonusTokSec
+        speed += Double(state.inferenceStackLevel) * 18.0
+        speed += state.unlockedTechs.reduce(0.0) { $0 + $1.tpsBonus }
+        speed += state.unlockedHardwareTechs.reduce(0.0) { $0 + $1.tpsBonus }
+        if state.hasCustomASIC { speed *= 1.32 }
+        if redTeamPassed { speed *= 1.25 }
+
+        let ctxWindow: String = {
+            if state.unlockedTechs.contains(.ropeYaRN) || job.architecture == .mambaSSM || job.architecture == .hybridSSM {
+                return midStrategy == .longContextExt ? "2M" : "1M"
+            }
+            if midStrategy == .longContextExt { return "256K" }
+            return "128K"
+        }()
+
+        if job.domain == .ai4Science {
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 10)
+            state.reputation = min(100, state.reputation + 6)
+        }
         let released = ReleasedModel(
             id: UUID(),
             name: job.name,
+            domain: job.domain,
+            multimodalModules: job.multimodalModules,
             architecture: job.architecture,
             scale: job.scale,
             license: license,
@@ -1169,62 +1666,69 @@ final class GameEngine: ObservableObject {
             releaseMonth: state.month,
             githubStars: initialStars,
             monthlyRevenue: 0,
-            activeUsersK: initialUsers
+            activeUsersK: initialUsers,
+            postTrainingUsed: postStrategy,
+            redTeamPassed: redTeamPassed,
+            tokensPerSec: speed,
+            contextWindow: ctxWindow
         )
-
         state.releasedModels.insert(released, at: 0)
-        state.githubStars += initialStars
         state.pendingReleaseJob = nil
         showReleaseSheet = false
+        activeReleaseVaultModel = nil
 
-        addNews(
-            tag: "全球发布会",
-            headline: "\(state.companyName) 召开【\(conferenceScale.rawValue)】推出 \(released.name)！",
-            detail: "Arena 首发 \(released.eloScore) · SWE-bench \(String(format: "%.1f%%", benchmarks.sweBench))。\(demoOutcomeText)",
-            isBreaking: true
-        )
-        generateModelLaunchSocialBuzz(model: released)
+        let topCompetitorElo = state.competitors.filter { $0.isActive }.map { $0.arenaElo }.max() ?? 900
+        let practicalElo = finalElo + state.harnessEloBonus
+        if practicalElo > topCompetitorElo {
+            state.reputation = min(100, state.reputation + 10)
+            state.vcHypeIndex = min(3.20, state.vcHypeIndex + 0.12)
+            addUniqueNews(
+                key: "release_sota_\(released.id.uuidString)",
+                tag: "登顶榜首",
+                headline: "\(state.companyName) 发布 \(released.name) 登顶全球 Arena #1！",
+                detail: "实战 Elo \(practicalElo)（基座 \(finalElo) + Harness +\(state.harnessEloBonus)）· SWE-bench \(String(format: "%.1f%%", sweBench))。\(demoOutcomeText)",
+                isBreaking: true
+            )
+        } else {
+            addUniqueNews(
+                key: "release_\(released.id.uuidString)",
+                tag: "全球发布会",
+                headline: "\(state.companyName) 推出 \(released.name)（实战 Elo \(practicalElo)）",
+                detail: "后训练：\(postStrategy.rawValue) · \(redTeamPassed ? "已过红队" : "未做红队")。\(demoOutcomeText)",
+                isBreaking: actualScale != .blogPost
+            )
+        }
 
-        recalculateValuation()
         save()
-        showToast("\(released.name) 发布成功！Arena 评分 \(released.eloScore)")
-        return demoOutcomeText
     }
 
     func openSourceExistingModel(id: UUID) {
         guard let idx = state.releasedModels.firstIndex(where: { $0.id == id }) else { return }
         guard state.releasedModels[idx].license == .closedAPI else { return }
-
         state.releasedModels[idx].license = .openSourceApache
-        let bonusStars = Int(Double(max(100, state.releasedModels[idx].eloScore - 750)) * 26.0 * state.legendStarMultiplier)
+        let bonusStars = Int(Double(max(1200, (state.releasedModels[idx].eloScore - 800) * 18)) * state.legendStarMultiplier)
         state.releasedModels[idx].githubStars += bonusStars
         state.githubStars += bonusStars
-        state.reputation = min(100, state.reputation + 5)
-
-        addNews(
-            tag: "开源转向",
-            headline: "\(state.companyName) 宣布将闭源模型 \(state.releasedModels[idx].name) 彻底开源！",
-            detail: "此举赢得全球开发者盛赞，GitHub Stars 瞬间暴涨 +\(Formatters.compactNumber(bonusStars))！",
+        state.reputation = min(100, state.reputation + 6)
+        addUniqueNews(
+            key: "oss_\(id.uuidString)",
+            tag: "开源格局",
+            headline: "\(state.companyName) 宣布将旧旗舰 \(state.releasedModels[idx].name) 彻底开源！",
+            detail: "GitHub Stars 激增 +\(bonusStars)，社区口碑大涨。",
             isBreaking: false
         )
-        postSocial(
-            platform: .reddit,
-            handle: "u/open_weights_forever",
-            content: "太猛了！\(state.companyName) 居然把 \(state.releasedModels[idx].name) 彻底 Apache 2.0 开源了！今晚显卡不睡了！🔥",
-            likes: Int.random(in: 2400...9500)
-        )
         save()
-        showToast("已将 \(state.releasedModels[idx].name) 开源！Stars +\(Formatters.compactNumber(bonusStars))")
+        showToast("已开源 \(state.releasedModels[idx].name)！Stars +\(bonusStars)")
     }
 
     func updateModelPricing(id: UUID, tier: PricingTier) {
         guard let idx = state.releasedModels.firstIndex(where: { $0.id == id }) else { return }
         state.releasedModels[idx].pricing = tier
         save()
-        showToast("\(state.releasedModels[idx].name) 定价已调整为：\(tier.rawValue)")
+        showToast("已切换定价策略：\(tier.rawValue)")
     }
 
-    // MARK: - Interactive Negotiation Settlement
+    // MARK: - Hardcore Negotiation Settlement & Painful Walkout Penalties!
     func applyFundingNegotiation(
         partner: NegotiationPartner,
         stage: FundingStage,
@@ -1232,18 +1736,22 @@ final class GameEngine: ObservableObject {
         agreedDilution: Double,
         bonusCloudUnits: Double
     ) {
-        state.fundingStage = stage
+        guard state.vcBlacklistMonths == 0 else {
+            showToast("你仍在顶级 VC 黑名单中（剩余 \(state.vcBlacklistMonths) 个月），无法交割融资！")
+            return
+        }
         state.cash += agreedRaise
-        state.founderEquity = max(0.05, state.founderEquity * (1.0 - agreedDilution))
-        state.valuation = max(state.valuation, agreedRaise / max(0.03, agreedDilution))
+        state.founderEquity = max(0.08, state.founderEquity * (1.0 - agreedDilution))
+        state.fundingStage = stage
         state.freeCloudCreditsUnits += bonusCloudUnits
+        state.negotiationCooldownMonths = 5
         state.reputation = min(100, state.reputation + 6)
-        state.negotiationCooldownMonths = 2
 
-        addNews(
+        addUniqueNews(
+            key: "fund_\(stage.rawValue)_\(state.totalMonthsPlayed)",
             tag: "融资交割",
-            headline: "\(state.companyName) 与 \(partner.rawValue) 达成 \(stage.title) 协议！",
-            detail: "成功融得 \(Formatters.currency(agreedRaise))（出让 \(String(format: "%.1f%%", agreedDilution * 100)) 股权）\(bonusCloudUnits > 0 ? "，并附带 \(Int(bonusCloudUnits))U 免费云算力额度" : "")。",
+            headline: "\(state.companyName) 与 \(partner.rawValue) 签下 \(Formatters.currency(agreedRaise)) \(stage.title)！",
+            detail: "出让股权 \(String(format: "%.1f%%", agreedDilution * 100))" + (bonusCloudUnits > 0 ? "，并获赠 \(Int(bonusCloudUnits)) U/月 免费云算力。" : "。"),
             isBreaking: true
         )
         save()
@@ -1251,89 +1759,124 @@ final class GameEngine: ObservableObject {
     }
 
     func applyBusinessNegotiation(partner: NegotiationPartner, discount: Double, monthlyEnterpriseDeal: Double) {
-        state.negotiationCooldownMonths = 3
         if partner == .nvidiaSupply {
-            state.gpuNegotiatedDiscount = min(0.35, max(state.gpuNegotiatedDiscount, discount))
-            addNews(
-                tag: "供应链协议",
-                headline: "\(state.companyName) 与 NVIDIA 达成长期算力采购折扣协议",
-                detail: "后续采购全部 GPU 享受 \(Int(state.gpuNegotiatedDiscount * 100))% 专属大客户折扣！",
-                isBreaking: false
+            state.gpuNegotiatedDiscount = min(0.30, max(state.gpuNegotiatedDiscount, discount))
+            state.nvidiaQuotaPenaltyMonths = 0
+            addUniqueNews(
+                key: "nvda_deal_\(state.totalMonthsPlayed)",
+                tag: "算力大单",
+                headline: "\(state.companyName) 与 NVIDIA 达成渠道直采与配额优先协议！",
+                detail: "采购折扣锁定 \(Int(state.gpuNegotiatedDiscount * 100))% OFF，且月度 GPU 配额提升 40%。",
+                isBreaking: true
             )
-            showToast("谈判成功！GPU 采购永久享 \(Int(state.gpuNegotiatedDiscount * 100))% 折扣")
-        } else if partner == .enterpriseDeal {
+            showToast("谈妥 NVIDIA 折扣 \(Int(state.gpuNegotiatedDiscount * 100))% OFF + 配额提升！")
+        } else {
             state.enterpriseContractMonthly += monthlyEnterpriseDeal
-            state.reputation = min(100, state.reputation + 4)
-            addNews(
-                tag: "B端大单",
-                headline: "\(state.companyName) 签下世界 500 强私有化部署年度大单！",
-                detail: "新增稳定月度经常性收入 +\(Formatters.currency(monthlyEnterpriseDeal))/月。",
-                isBreaking: false
+            addUniqueNews(
+                key: "ent_deal_\(state.totalMonthsPlayed)",
+                tag: "B端签约",
+                headline: "\(state.companyName) 斩获 \(Formatters.currency(monthlyEnterpriseDeal))/月 企业级长期大单！",
+                detail: "顶级财富 500 强客户正式接入你的私有化模型与 Agent Harness。",
+                isBreaking: true
             )
-            showToast("签约成功！新增月流水 \(Formatters.currency(monthlyEnterpriseDeal))")
+            showToast("签约大单 +\(Formatters.currency(monthlyEnterpriseDeal))/月！")
         }
-        recalculateValuation()
+        state.negotiationCooldownMonths = 4
         save()
     }
 
     func recordNegotiationWalkout(partner: NegotiationPartner) {
-        state.negotiationCooldownMonths = 2
+        state.negotiationCooldownMonths = 4
+        if partner.isFunding {
+            state.vcBlacklistMonths = 6
+            state.reputation = max(0, state.reputation - 8)
+            state.valuation *= 0.88
+            addUniqueNews(
+                key: "walkout_vc_\(state.totalMonthsPlayed)",
+                tag: "谈判破裂",
+                headline: "\(state.companyName) 与 \(partner.rawValue) 拍桌翻脸，遭投资圈拉黑 6 个月！",
+                detail: "估值下杀 12%、声望 -8，未来 6 个月无法推进机构融资。",
+                isBreaking: true
+            )
+            showToast("谈判破裂！遭 VC 拉黑 6 个月，估值 -12%")
+        } else if partner == .nvidiaSupply {
+            state.nvidiaQuotaPenaltyMonths = 6
+            state.reputation = max(0, state.reputation - 4)
+            showToast("惹怒 NVIDIA 渠道！未来 6 个月 GPU 月配额砍半！")
+        } else {
+            state.reputation = max(0, state.reputation - 6)
+            showToast("企业大客户谈判破裂，行业声望 -6")
+        }
         save()
-        showToast("\(partner.rawValue) 谈判破裂离场，需冷却 2 个月")
     }
 
-    // MARK: - Team & Poaching
+    // MARK: - Hardcore Hiring (Finite Monthly Talent Pool + Escalating Cost)
+    func remainingTalentPool(for role: StaffRole) -> Int {
+        switch role {
+        case .researcher: return state.talentPoolResearcher
+        case .infra: return state.talentPoolInfra
+        case .product: return state.talentPoolProduct
+        }
+    }
+
     func hiringCost(for role: StaffRole) -> Double {
-        let talentDiscount = state.talents.contains(.talentMagnet) ? 0.75 : 1.0
-        let cultureDiscount = state.culture == .openUtopia ? 0.85 : 1.0
-        return role.hiringCost * state.hq.salaryMultiplier * talentDiscount * cultureDiscount
+        let discount = state.talents.contains(.talentMagnet) ? 0.78 : 1.0
+        let scaleMult = 1.0 + Double(state.totalTeamCount) * 0.015
+        return role.hiringCost * state.hq.salaryMultiplier * discount * scaleMult
     }
 
     func hire(_ role: StaffRole) {
+        guard remainingTalentPool(for: role) > 0 else {
+            showToast("本月 \(role.rawValue) 市场候选人已招空，请推进到下月刷新")
+            return
+        }
         let cost = hiringCost(for: role)
         guard state.cash >= cost else {
-            showToast("现金不足，招聘需要 \(Formatters.currency(cost))")
+            showToast("现金不足，招聘需 \(Formatters.currency(cost))")
             return
         }
         state.cash -= cost
         switch role {
-        case .researcher: state.researchers += 1
-        case .infra: state.infraEngineers += 1
-        case .product: state.productEngineers += 1
+        case .researcher:
+            state.researchers += 1
+            state.talentPoolResearcher -= 1
+        case .infra:
+            state.infraEngineers += 1
+            state.talentPoolInfra -= 1
+        case .product:
+            state.productEngineers += 1
+            state.talentPoolProduct -= 1
         }
         save()
-        showToast("已入职 1 名\(role.rawValue)")
     }
 
     func poachStarScientist(from competitor: Competitor) {
-        let baseCost = 280_000.0 * state.hq.salaryMultiplier
-        let cost = state.talents.contains(.talentMagnet) ? baseCost * 0.75 : baseCost
-        guard state.cash >= cost else {
-            showToast("签字费不足，需 \(Formatters.currency(cost))")
+        let fee: Double = state.openAICrisisWindowMonths > 0 && competitor.id == "openai" ? 280_000 : 850_000
+        guard state.cash >= fee else {
+            showToast("现金不足，挖角需 \(Formatters.currency(fee))")
             return
         }
-        state.cash -= cost
+        state.cash -= fee
 
-        var chance = 0.28 + (state.reputation - competitor.reputation) * 0.006
-        if state.talents.contains(.talentMagnet) { chance *= 1.65 }
-        if competitor.id == "openai" && state.openAICrisisWindowMonths > 0 { chance = 0.85 }
-        chance = min(0.92, max(0.10, chance))
+        var chance = 0.24 + (state.reputation - competitor.reputation) * 0.005
+        if state.talents.contains(.talentMagnet) { chance *= 1.6 }
+        if state.openAICrisisWindowMonths > 0 && competitor.id == "openai" { chance = 0.78 }
+        chance = min(0.85, max(0.08, chance))
 
         if Double.random(in: 0...1) <= chance {
             state.starScientists += 1
-            state.reputation = min(100, state.reputation + 3)
-            if let idx = state.competitors.firstIndex(where: { $0.id == competitor.id }) {
-                state.competitors[idx].arenaElo = max(800, state.competitors[idx].arenaElo - 10)
-            }
-            addNews(
-                tag: "人才争夺",
-                headline: "\(state.companyName) 成功从 \(competitor.name) 挖角核心大牛！",
-                detail: "对方研发节奏受阻，我方前沿模型研发上限大幅提升。",
-                isBreaking: false
+            state.reputation = min(100, state.reputation + 4)
+            addUniqueNews(
+                key: "poach_\(competitor.id)_\(state.totalMonthsPlayed)",
+                tag: "高薪挖角",
+                headline: "成功从 \(competitor.name) 挖来 1 位首席科学家！",
+                detail: "对方团队士气受挫，我方研发质量进一步跃升。",
+                isBreaking: true
             )
-            showToast("挖角成功！顶尖科学家加入团队")
+            showToast("挖角成功！获得 1 位首席科学家")
         } else {
-            showToast("挖角失败，\(competitor.name) 开出了反制留任期权")
+            state.reputation = max(0, state.reputation - 2)
+            showToast("挖角失败！\(competitor.name) 开出反制包裹留住了人")
         }
         save()
     }
@@ -1341,11 +1884,9 @@ final class GameEngine: ObservableObject {
     // MARK: - Funding Baseline Calculation
     func nextFundingOffer() -> (stage: FundingStage, raiseAmount: Double, dilution: Double, eligible: Bool)? {
         guard let next = state.fundingStage.nextStage else { return nil }
-        let eligible = state.reputation >= next.minReputation
-        let dilution = next.equityDilution
-        let preMoney = max(state.valuation, 4_000_000 * pow(3.2, Double(next.rawValue - 1)))
-        let raiseAmount = preMoney * (dilution / (1.0 - dilution))
-        return (next, raiseAmount, dilution, eligible)
+        let eligible = state.reputation >= next.minReputation && state.vcBlacklistMonths == 0
+        let raise = max(1_200_000, state.valuation * next.equityDilution * (0.90 + min(1.8, state.vcHypeIndex) * 0.14))
+        return (next, raise, next.equityDilution, eligible)
     }
 
     // MARK: - Live Arena Leaderboard
@@ -1363,18 +1904,721 @@ final class GameEngine: ObservableObject {
                 )
             }
 
-        if let bestModel = state.releasedModels.max(by: { $0.eloScore < $1.eloScore }) {
+        if let best = state.releasedModels.max(by: { $0.eloScore < $1.eloScore }) {
+            let practicalElo = best.eloScore + state.harnessEloBonus
+            let label = state.harnessLevel > 0 ? "\(best.name) + Harness Lv.\(state.harnessLevel)" : best.name
             list.append(
                 ArenaEntry(
                     id: "player",
                     companyName: state.companyName,
-                    modelName: bestModel.name,
-                    elo: bestModel.eloScore,
+                    modelName: label,
+                    elo: practicalElo,
                     isPlayer: true,
-                    isOpenSource: bestModel.license != .closedAPI
+                    isOpenSource: best.license != .closedAPI
                 )
             )
         }
+
         return list.sorted { $0.elo > $1.elo }
     }
+
+    // MARK: - R&D Center: Architectures, Core Techs & Commercial Products
+    func startArchResearch(_ arch: ModelArchitecture) {
+        guard !state.unlockedArchitectures.contains(arch) else {
+            showToast("已掌握架构 \(arch.rawValue)")
+            return
+        }
+        guard state.activeArchResearch == nil else {
+            showToast("当前已有架构课题在研，请等待完成")
+            return
+        }
+        guard state.researchers >= arch.minResearchers else {
+            showToast("需至少 \(arch.minResearchers) 名算法研究员（当前 \(state.researchers) 名）")
+            return
+        }
+        guard state.cash >= arch.researchCostUSD else {
+            showToast("现金不足，需要 \(Formatters.currency(arch.researchCostUSD))")
+            return
+        }
+        state.cash -= arch.researchCostUSD
+        state.activeArchResearch = ActiveArchResearch(arch: arch, monthsRemaining: arch.researchMonths, totalMonths: arch.researchMonths)
+        save()
+        showToast("已立项前沿架构：\(arch.rawValue)（\(arch.researchMonths) 个月）")
+    }
+
+    func startTechResearch(_ tech: CoreTechItem) {
+        guard !state.unlockedTechs.contains(tech) else {
+            showToast("已攻克技术 \(tech.rawValue)")
+            return
+        }
+        guard state.activeTechResearch == nil else {
+            showToast("当前已有底层技术课题在研，请等待完成")
+            return
+        }
+        let staff = state.researchers + state.infraEngineers
+        guard staff >= tech.minStaff else {
+            showToast("需至少 \(tech.minStaff) 名研发+系统工程师（当前 \(staff) 名）")
+            return
+        }
+        guard state.cash >= tech.costUSD else {
+            showToast("现金不足，需要 \(Formatters.currency(tech.costUSD))")
+            return
+        }
+        state.cash -= tech.costUSD
+        state.activeTechResearch = ActiveTechResearch(tech: tech, monthsRemaining: tech.months, totalMonths: tech.months)
+        save()
+        showToast("已立项底层新技术：\(tech.rawValue)（\(tech.months) 个月）")
+    }
+
+    func startMultimodalResearch(_ cap: MultimodalCapability) {
+        guard !state.unlockedMultimodal.contains(cap) else {
+            showToast("已掌握多模态模块：\(cap.rawValue)")
+            return
+        }
+        guard state.activeMultimodalResearch == nil else {
+            showToast("当前已有多个多模态课题在研，请等待完成")
+            return
+        }
+        guard state.researchers >= cap.minResearchers else {
+            showToast("需至少 \(cap.minResearchers) 名算法研究员（当前 \(state.researchers) 名）")
+            return
+        }
+        guard state.cash >= cap.researchCostUSD else {
+            showToast("现金不足，需要 \(Formatters.currency(cap.researchCostUSD))")
+            return
+        }
+        state.cash -= cap.researchCostUSD
+        state.activeMultimodalResearch = ActiveMultimodalResearch(capability: cap, monthsRemaining: cap.researchMonths, totalMonths: cap.researchMonths)
+        save()
+        showToast("已立项多模态专项：\(cap.rawValue)（\(cap.researchMonths) 个月）")
+    }
+
+    func startHardwareResearch(_ hw: HardwareTechItem) {
+        guard !state.unlockedHardwareTechs.contains(hw) else {
+            showToast("已完成硬件研发：\(hw.rawValue)")
+            return
+        }
+        guard state.activeHardwareResearch == nil else {
+            showToast("当前已有硬件课题在研，请等待完成")
+            return
+        }
+        guard state.infraEngineers >= hw.minInfraEngineers else {
+            showToast("需至少 \(hw.minInfraEngineers) 名算力系统工程师（当前 \(state.infraEngineers) 名）")
+            return
+        }
+        guard state.cash >= hw.costUSD else {
+            showToast("现金不足，需要 \(Formatters.currency(hw.costUSD))")
+            return
+        }
+        state.cash -= hw.costUSD
+        state.activeHardwareResearch = ActiveHardwareResearch(hw: hw, monthsRemaining: hw.months, totalMonths: hw.months)
+        save()
+        showToast("已立项硬件研发：\(hw.rawValue)（\(hw.months) 个月）")
+    }
+
+    func startDataCenterBuild(_ site: DataCenterSite) {
+        guard !state.builtDataCenters.contains(site) else {
+            showToast("该算力中心已建成投运")
+            return
+        }
+        guard state.activeDCConstruction == nil else {
+            showToast("当前已有算力中心正在施工，请等待竣工")
+            return
+        }
+        guard state.cash >= site.buildCostUSD else {
+            showToast("现金不足，建设需 \(Formatters.currency(site.buildCostUSD))")
+            return
+        }
+        state.cash -= site.buildCostUSD
+        state.activeDCConstruction = ActiveDCConstruction(site: site, monthsRemaining: site.buildMonths, totalMonths: site.buildMonths)
+        save()
+        showToast("已开工建设：\(site.rawValue)（工期 \(site.buildMonths) 个月）")
+    }
+
+    func launchProduct(_ product: AIProductType) {
+        guard !state.launchedProducts.contains(product) else {
+            showToast("该产品线已上线运营")
+            return
+        }
+        guard state.bestPlayerElo >= product.minEloRequired else {
+            showToast("模型实力不足！需要至少 \(product.minEloRequired) 实战 Elo 才能支撑 \(product.rawValue)")
+            return
+        }
+        guard state.cash >= product.launchCostUSD else {
+            showToast("现金不足，研发上线需 \(Formatters.currency(product.launchCostUSD))")
+            return
+        }
+        state.cash -= product.launchCostUSD
+        state.launchedProducts.append(product)
+        state.reputation = min(100, state.reputation + 6)
+        addUniqueNews(
+            key: "prod_\(product.id)",
+            tag: "新品发布",
+            headline: "\(state.companyName) 正式推出【\(product.rawValue)】！",
+            detail: product.summary,
+            isBreaking: true
+        )
+        postSocial(
+            platform: .x,
+            handle: "@producthunt_ai",
+            content: "刚刚冲上 Product Hunt #1：\(state.companyName) 发布的 \(product.rawValue) 体验太丝滑了，开发者已开始疯狂付费！🚀",
+            likes: Int.random(in: 3500...14000),
+            tag: "#新品发布"
+        )
+        save()
+        showToast("成功上线产品：\(product.rawValue)！")
+    }
+
+    private func progressRDCenter() {
+        if var ar = state.activeArchResearch {
+            ar.monthsRemaining -= 1
+            if ar.monthsRemaining <= 0 {
+                if !state.unlockedArchitectures.contains(ar.arch) {
+                    state.unlockedArchitectures.append(ar.arch)
+                }
+                state.reputation = min(100, state.reputation + 7)
+                state.githubStars += 6_500
+                addUniqueNews(
+                    key: "arch_unlock_\(ar.arch.id)",
+                    tag: "架构突破",
+                    headline: "\(state.companyName) 研发中心攻克全新架构【\(ar.arch.rawValue)】！",
+                    detail: "论文登上 arXiv 与 NeurIPS 头条，现可在【训练】实验室直接选用该架构！",
+                    isBreaking: true
+                )
+                postSocial(
+                    platform: .x,
+                    handle: "@arxiv_daily_ai",
+                    content: "重磅论文！\(state.companyName) 公开了 \(ar.arch.rawValue) 架构细节，\(ar.arch.description)",
+                    likes: Int.random(in: 4200...18000),
+                    tag: "#新架构"
+                )
+                state.activeArchResearch = nil
+            } else {
+                state.activeArchResearch = ar
+            }
+        }
+
+        if var tr = state.activeTechResearch {
+            tr.monthsRemaining -= 1
+            if tr.monthsRemaining <= 0 {
+                if !state.unlockedTechs.contains(tr.tech) {
+                    state.unlockedTechs.append(tr.tech)
+                    if tr.tech.tpsBonus > 0 {
+                        for idx in state.releasedModels.indices {
+                            state.releasedModels[idx].tokensPerSec += tr.tech.tpsBonus
+                        }
+                    }
+                }
+                state.reputation = min(100, state.reputation + 5)
+                state.githubStars += 4_500
+                addUniqueNews(
+                    key: "tech_unlock_\(tr.tech.id)",
+                    tag: "核心技术",
+                    headline: "\(state.companyName) 成功自研底层技术【\(tr.tech.rawValue)】！",
+                    detail: tr.tech.benefitSummary,
+                    isBreaking: true
+                )
+                state.activeTechResearch = nil
+            } else {
+                state.activeTechResearch = tr
+            }
+        }
+        if var mr = state.activeMultimodalResearch {
+            mr.monthsRemaining -= 1
+            if mr.monthsRemaining <= 0 {
+                if !state.unlockedMultimodal.contains(mr.capability) {
+                    state.unlockedMultimodal.append(mr.capability)
+                }
+                state.reputation = min(100, state.reputation + 5)
+                addUniqueNews(
+                    key: "mm_unlock_\(mr.capability.id)",
+                    tag: "多模态突破",
+                    headline: "\(state.companyName) 研发中心攻克【\(mr.capability.rawValue)】！",
+                    detail: "现可在【训练】模型配置页直接挂载该多模态能力：\(mr.capability.summary)",
+                    isBreaking: true
+                )
+                postSocial(
+                    platform: .x,
+                    handle: "@multimodal_ai",
+                    content: "炸裂！\(state.companyName) 刚刚解锁了 \(mr.capability.rawValue) 专项能力，下一代模型直接原地起飞！🎬🎙️",
+                    likes: Int.random(in: 3200...14500),
+                    tag: "#多模态"
+                )
+                state.activeMultimodalResearch = nil
+            } else {
+                state.activeMultimodalResearch = mr
+            }
+        }
+
+        if var hr = state.activeHardwareResearch {
+            hr.monthsRemaining -= 1
+            if hr.monthsRemaining <= 0 {
+                if !state.unlockedHardwareTechs.contains(hr.hw) {
+                    state.unlockedHardwareTechs.append(hr.hw)
+                    if hr.hw.tpsBonus > 0 {
+                        for idx in state.releasedModels.indices {
+                            state.releasedModels[idx].tokensPerSec += hr.hw.tpsBonus
+                        }
+                    }
+                }
+                state.reputation = min(100, state.reputation + 6)
+                addUniqueNews(
+                    key: "hw_unlock_\(hr.hw.id)",
+                    tag: "硬件突破",
+                    headline: "\(state.companyName) 攻克核心硬件【\(hr.hw.rawValue)】！",
+                    detail: hr.hw.summary,
+                    isBreaking: true
+                )
+                postSocial(
+                    platform: .hackerNews,
+                    handle: "silicon_architect",
+                    content: "硬核！\(state.companyName) 刚刚量产部署了 \(hr.hw.rawValue)，\(hr.hw.summary)",
+                    likes: Int.random(in: 2400...11000),
+                    tag: "#硬件自研"
+                )
+                state.activeHardwareResearch = nil
+            } else {
+                state.activeHardwareResearch = hr
+            }
+        }
+
+        if var dc = state.activeDCConstruction {
+            dc.monthsRemaining -= 1
+            if dc.monthsRemaining <= 0 {
+                if !state.builtDataCenters.contains(dc.site) {
+                    state.builtDataCenters.append(dc.site)
+                    state.powerCapacityMW += dc.site.addedMW
+                    if dc.site == .icelandGeothermal { state.reputation = min(100, state.reputation + 6) }
+                    if dc.site == .memphisColossus { state.regulatoryPressure = min(100, state.regulatoryPressure + 10) }
+                    if dc.site == .stargateGigawatt { state.reputation = 100 }
+                }
+                addUniqueNews(
+                    key: "dc_built_\(dc.site.id)",
+                    tag: "算力中心",
+                    headline: "\(state.companyName)【\(dc.site.rawValue)】正式并网点亮！",
+                    detail: dc.site.perkSummary,
+                    isBreaking: true
+                )
+                postSocial(
+                    platform: .x,
+                    handle: "@datacenter_watch",
+                    content: "航拍直击！\(state.companyName) 的 \(dc.site.rawValue) 刚刚正式通电点亮，算力军备竞赛进入新纪元 ⚡️🏭",
+                    likes: Int.random(in: 3800...17500),
+                    tag: "#超级算力中心"
+                )
+                state.activeDCConstruction = nil
+            } else {
+                state.activeDCConstruction = dc
+            }
+        }
+    }
+
+    // MARK: - Artificial Analysis (AA) Multi-Dimension Leaderboard
+    func aaLeaderboard(sortBy metric: AASortMetric) -> [AALeaderboardEntry] {
+        var entries: [AALeaderboardEntry] = state.competitors
+            .filter { $0.isActive }
+            .map { c in
+                let intel = min(99, max(20, Int((Double(c.arenaElo - 750) / 9.2).rounded())))
+                let coding = min(99, max(18, intel + (c.id == "anthropic" || c.id == "deepseek" ? 5 : (c.id == "openai" ? 3 : -2))))
+                let math = min(99, max(18, intel + (c.id == "openai" || c.id == "deepseek" || c.id == "google" ? 4 : -1)))
+                let speed: Double = {
+                    switch c.id {
+                    case "google": return 148.0
+                    case "mistral": return 132.0
+                    case "deepseek": return 96.0
+                    case "meta": return 118.0
+                    case "xai": return 112.0
+                    case "anthropic": return 74.0
+                    default: return 88.0
+                    }
+                }()
+                let price: Double = {
+                    switch c.id {
+                    case "deepseek": return 0.55
+                    case "mistral": return 1.10
+                    case "meta": return 0.80
+                    case "google": return 2.80
+                    case "xai": return 4.50
+                    case "anthropic": return 7.50
+                    default: return 6.20
+                    }
+                }()
+                let ctx = (c.id == "google") ? "2M" : ((c.id == "anthropic" || c.id == "openai") ? "1M" : "256K")
+                return AALeaderboardEntry(
+                    id: c.id,
+                    companyName: c.name,
+                    modelName: c.flagshipModel,
+                    intelligenceIndex: intel,
+                    codingIndex: coding,
+                    mathIndex: math,
+                    tokensPerSec: speed,
+                    pricePerMillion: price,
+                    contextWindow: ctx,
+                    elo: c.arenaElo,
+                    isPlayer: false,
+                    isOpenSource: c.prefersOpenSource
+                )
+            }
+
+        // Include top 3 player models so player can compare multiple releases on AA board!
+        for model in state.releasedModels.prefix(3) {
+            let practicalElo = model.eloScore + state.harnessEloBonus
+            let intel = min(99, max(20, Int((Double(practicalElo - 750) / 9.2).rounded())))
+            let codingBonus = state.unlockedTechs.contains(.mcpSandbox) ? 5 : 0
+            let mathBonus = state.unlockedTechs.contains(.grpoFramework) ? 4 : 0
+            let coding = min(99, max(15, Int(model.benchmarks.sweBench.rounded()) + codingBonus))
+            let math = min(99, max(15, Int(model.benchmarks.mathScore.rounded()) + mathBonus))
+            let basePrice = model.license == .closedAPI ? model.pricing.blendedPricePer1M : 0.45
+            let price = max(0.15, basePrice * state.inferenceCostMultiplier)
+            entries.append(
+                AALeaderboardEntry(
+                    id: model.id.uuidString,
+                    companyName: state.companyName,
+                    modelName: model.name,
+                    intelligenceIndex: intel,
+                    codingIndex: coding,
+                    mathIndex: math,
+                    tokensPerSec: model.tokensPerSec,
+                    pricePerMillion: price,
+                    contextWindow: model.contextWindow,
+                    elo: practicalElo,
+                    isPlayer: true,
+                    isOpenSource: model.license != .closedAPI
+                )
+            )
+        }
+
+        switch metric {
+        case .intelligence:
+            return entries.sorted { $0.intelligenceIndex > $1.intelligenceIndex }
+        case .coding:
+            return entries.sorted { $0.codingIndex > $1.codingIndex }
+        case .math:
+            return entries.sorted { $0.mathIndex > $1.mathIndex }
+        case .speed:
+            return entries.sorted { $0.tokensPerSec > $1.tokensPerSec }
+        case .price:
+            return entries.sorted { $0.pricePerMillion < $1.pricePerMillion }
+        }
+    }
+
+    // MARK: - Model Vault (Train under Codename -> Store in Vault -> Name & Launch Anytime!)
+    private func finalizeJobToVaultAndPrompt(_ job: ActiveTrainingJob) {
+        let focusBonus = state.focus.eloBonus
+        let midStrategy = job.midTrainingChoice ?? .skip
+        let sftStrategy = job.sftChoice ?? .distilledSFT
+        let postStrategy = job.postTrainingChoice ?? .standardRLHF
+        let redTeamPassed = (job.redTeamChoice == .deepAudit)
+
+        var rawElo = job.scale.baseEloPotential * job.architecture.qualityMultiplier
+        rawElo += job.dataStrategy.eloBonus
+        rawElo += Double(midStrategy.eloDelta + sftStrategy.eloDelta + postStrategy.eloDelta)
+        if state.unlockedTechs.contains(.syntheticVerifier) { rawElo += 35 }
+        rawElo += min(95.0, job.qualityAccumulation * 9.5)
+        rawElo += Double(state.legendEloBonus)
+        rawElo += Double(job.multimodalModules.reduce(0) { $0 + $1.eloBonus })
+        if state.talents.contains(.archIntuition) { rawElo *= 1.05 }
+        if job.hadLossSpike { rawElo -= 22 }
+        rawElo += Double(focusBonus)
+        let finalElo = Int(rawElo.rounded())
+
+        let baseRatio = min(0.96, max(0.32, Double(finalElo - 760) / 860.0))
+        let reasoningBoost = (job.architecture == .reasoningRL || postStrategy == .reasoningGRPO || state.focus == .reasoningScience) ? 0.11 : 0.0
+        let codeBoost = (state.focus == .codingAgent || job.dataStrategy == .curatedCode) ? 0.08 : 0.0
+        let harnessCodeBoost = Double(state.harnessLevel) * 0.032
+        let guiBoost = job.multimodalModules.contains(.computerUseGUI) ? 0.06 : 0.0
+
+        let mmluPro = min(96.5, max(24.0, baseRatio * 88.0 + Double.random(in: -2.0...2.5)))
+        let sweBench = min(96.0, max(8.0, (baseRatio + codeBoost + harnessCodeBoost + guiBoost) * 76.0 + Double.random(in: -2.5...3.0)))
+        let mathScore = min(98.5, max(15.0, (baseRatio + reasoningBoost) * 90.0 + Double.random(in: -2.0...3.0)))
+        let gpqa = min(94.0, max(18.0, (baseRatio + reasoningBoost * 0.7) * 84.0 + Double.random(in: -2.0...2.5)))
+        let strawberryPassed = postStrategy != .skipBase && (finalElo >= 1220 || postStrategy == .reasoningGRPO)
+
+        var speed = job.scale.baseTokPerSec + job.architecture.speedBonusTokSec
+        speed += Double(state.inferenceStackLevel) * 18.0
+        speed += state.unlockedTechs.reduce(0.0) { $0 + $1.tpsBonus }
+        speed += state.unlockedHardwareTechs.reduce(0.0) { $0 + $1.tpsBonus }
+        if state.hasCustomASIC { speed *= 1.32 }
+        if redTeamPassed { speed *= 1.25 }
+
+        let ctxWindow: String = {
+            if state.unlockedTechs.contains(.ropeYaRN) || job.architecture == .mambaSSM || job.architecture == .hybridSSM {
+                return midStrategy == .longContextExt ? "2M" : "1M"
+            }
+            if midStrategy == .longContextExt { return "256K" }
+            return "128K"
+        }()
+
+        let vaulted = VaultedModel(
+            id: UUID(),
+            codename: job.name,
+            domain: job.domain,
+            multimodalModules: job.multimodalModules,
+            architecture: job.architecture,
+            scale: job.scale,
+            eloScore: finalElo,
+            benchmarks: ModelBenchmarks(mmluPro: mmluPro, sweBench: sweBench, mathScore: mathScore, gpqaDiamond: gpqa, strawberryPassed: strawberryPassed),
+            postTrainingUsed: postStrategy,
+            redTeamPassed: redTeamPassed,
+            tokensPerSec: speed,
+            contextWindow: ctxWindow,
+            completedYear: state.year,
+            completedMonth: state.month
+        )
+
+        state.modelVault.insert(vaulted, at: 0)
+        activeReleaseVaultModel = vaulted
+        showReleaseSheet = true
+        save()
+    }
+
+    func openReleaseForVaultedModel(_ model: VaultedModel) {
+        activeReleaseVaultModel = model
+        showReleaseSheet = true
+    }
+
+    func keepInVaultAndClose() {
+        activeReleaseVaultModel = nil
+        showReleaseSheet = false
+        save()
+        showToast("已存入内部模型冷库，可随时在【训练】页择机命名并发布！")
+    }
+
+    func discardVaultedModel(id: UUID) {
+        state.modelVault.removeAll { $0.id == id }
+        save()
+        showToast("已归档清理该内部模型权重")
+    }
+
+    func releaseVaultedModelWithPressConference(
+        vaulted: VaultedModel,
+        publicName: String,
+        license: ReleaseLicense,
+        pricing: PricingTier,
+        conferenceScale: ConferenceScale,
+        demoStyle: ConferenceDemoStyle
+    ) {
+        let confCost = conferenceScale.costUSD
+        let actualScale: ConferenceScale = state.cash >= confCost ? conferenceScale : .blogPost
+        state.cash -= actualScale.costUSD
+
+        let trimmed = publicName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let officialName = trimmed.isEmpty ? vaulted.codename : trimmed
+        let finalElo = vaulted.eloScore
+
+        var demoOutcomeText = ""
+        var demoRepDelta = 0.0
+        var demoStarMult = 1.0
+        var demoUserMult = 1.0
+
+        switch demoStyle {
+        case .liveCoding:
+            let crashChance = vaulted.redTeamPassed ? 0.12 : 0.28
+            if Double.random(in: 0...1) < crashChance {
+                demoOutcomeText = "现场 Live Coding 翻车出现幻觉，全网截图玩梗！"
+                demoRepDelta = -6.0
+                demoUserMult = 0.78
+                postSocial(platform: .x, handle: "@live_demo_fails", content: "笑死，\(state.companyName) 发布会现场 Live Coding 翻车了，\(officialName) 直接卡死在报错循环 😅", likes: Int.random(in: 4000...16000), tag: "#发布会翻车")
+            } else {
+                demoOutcomeText = "现场实时盲测一次跑通复杂架构，全场起立鼓掌，刷爆 X 和 Hacker News！"
+                demoRepDelta = 9.0
+                demoUserMult = 1.32
+                postSocial(platform: .x, handle: "@dev_live_watch", content: "刚刚在 \(state.companyName) 发布会看到 \(officialName)（内部代号 \(vaulted.codename)）盲测过题，SWE-bench \(String(format: "%.1f%%", vaulted.benchmarks.sweBench))，太离谱了！", likes: Int.random(in: 4500...19000), tag: "#全球发布会")
+            }
+        case .benchmarkRoast:
+            demoOutcomeText = "大屏跑分图表正面硬刚头部巨头，引爆全网争议流量！"
+            demoRepDelta = 3.0
+            demoUserMult = 1.36
+            for idx in state.competitors.indices where state.competitors[idx].isActive {
+                state.competitors[idx].arenaElo += 10
+            }
+        case .openSourceBomb:
+            demoOutcomeText = "当场开源权重与评测脚本，GitHub 服务器一度被挤爆！"
+            demoRepDelta = 7.0
+            demoStarMult = 2.0
+        }
+
+        let pitcherMult = state.talents.contains(.visionaryPitcher) ? 1.25 : 1.0
+        let prMult = 1.0 + state.nextLaunchHypeBonus
+        state.nextLaunchHypeBonus = 0.0
+        let totalHype = actualScale.hypeMultiplier * pitcherMult * prMult
+
+        var initialStars = 0
+        var initialUsers = 2.6 * totalHype * demoUserMult
+        if license == .openSourceApache {
+            initialStars = Int(Double(max(600, (finalElo - 780) * 28)) * totalHype * demoStarMult * state.legendStarMultiplier)
+            state.reputation = min(100, state.reputation + 9 + demoRepDelta)
+        } else if license == .openWeights {
+            initialStars = Int(Double(max(300, (finalElo - 780) * 14)) * totalHype * demoStarMult)
+            state.reputation = min(100, state.reputation + 6 + demoRepDelta)
+        } else {
+            initialUsers *= 1.45
+            state.reputation = min(100, state.reputation + 5 + demoRepDelta)
+        }
+
+        state.githubStars += initialStars
+        if vaulted.domain == .ai4Science {
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 10)
+            state.reputation = min(100, state.reputation + 6)
+        }
+
+        let released = ReleasedModel(
+            id: UUID(),
+            name: officialName,
+            domain: vaulted.domain,
+            multimodalModules: vaulted.multimodalModules,
+            architecture: vaulted.architecture,
+            scale: vaulted.scale,
+            license: license,
+            pricing: pricing,
+            eloScore: finalElo,
+            benchmarks: vaulted.benchmarks,
+            releaseYear: state.year,
+            releaseMonth: state.month,
+            githubStars: initialStars,
+            monthlyRevenue: 0,
+            activeUsersK: initialUsers,
+            postTrainingUsed: vaulted.postTrainingUsed,
+            redTeamPassed: vaulted.redTeamPassed,
+            tokensPerSec: vaulted.tokensPerSec,
+            contextWindow: vaulted.contextWindow
+        )
+
+        state.releasedModels.insert(released, at: 0)
+        state.modelVault.removeAll { $0.id == vaulted.id }
+        activeReleaseVaultModel = nil
+        showReleaseSheet = false
+
+        let topCompetitorElo = state.competitors.filter { $0.isActive }.map { $0.arenaElo }.max() ?? 900
+        let practicalElo = finalElo + state.harnessEloBonus
+        if practicalElo > topCompetitorElo {
+            state.reputation = min(100, state.reputation + 10)
+            state.vcHypeIndex = min(3.20, state.vcHypeIndex + 0.12)
+            addUniqueNews(
+                key: "release_sota_\(released.id.uuidString)",
+                tag: "登顶榜首",
+                headline: "\(state.companyName) 正式命名发布 \(officialName)（原代号 \(vaulted.codename)）登顶全球 #1！",
+                detail: "赛道：\(vaulted.domain.shortBadge) · 实战 Elo \(practicalElo) · \(Int(vaulted.tokensPerSec)) tok/s。\(demoOutcomeText)",
+                isBreaking: true
+            )
+        } else {
+            addUniqueNews(
+                key: "release_\(released.id.uuidString)",
+                tag: "全球发布会",
+                headline: "\(state.companyName) 召开发布会推出 \(officialName)（原代号 \(vaulted.codename)）",
+                detail: "赛道：\(vaulted.domain.shortBadge) · 实战 Elo \(practicalElo) · \(Int(vaulted.tokensPerSec)) tok/s。\(demoOutcomeText)",
+                isBreaking: actualScale != .blogPost
+            )
+        }
+        save()
+    }
+
+    // MARK: - PR Campaigns, Standalone Press Conferences & Media Interviews
+    func runPRCampaign(_ campaign: PRCampaignType) {
+        guard state.prCooldownMonths == 0 else {
+            showToast("宣发公关冷却中，还需 \(state.prCooldownMonths) 个月")
+            return
+        }
+        guard state.cash >= campaign.costUSD else {
+            showToast("现金不足，宣发造势需 \(Formatters.currency(campaign.costUSD))")
+            return
+        }
+        state.cash -= campaign.costUSD
+        state.prCooldownMonths = 2
+        state.nextLaunchHypeBonus = min(1.8, state.nextLaunchHypeBonus + campaign.hypeBonus)
+
+        switch campaign {
+        case .arenaStealthTest:
+            state.githubStars += 3_500
+            postSocial(platform: .reddit, handle: "u/arena_detective", content: "快看！LMSYS Arena 刚冒出一个神秘匿名模型，写代码强得离谱，全网都在猜是不是 \(state.companyName) 的秘密新模型！🕵️‍♂️🔥", likes: Int.random(in: 5000...22000), tag: "#神秘盲测")
+        case .mediaBriefing:
+            state.reputation = min(100, state.reputation + 5)
+            state.vcHypeIndex = min(3.20, state.vcHypeIndex + 0.08)
+            addUniqueNews(key: "pr_brief_\(state.totalMonthsPlayed)", tag: "宣发预热", headline: "\(state.companyName) 召开媒体吹风会，暗示下一代旗舰即将登场", detail: "下一次模型发布会热度额外 +55%，投资圈关注度飙升。", isBreaking: false)
+        case .counterLaunchBlitz:
+            state.reputation = min(100, state.reputation + 7)
+            for idx in state.competitors.indices where state.competitors[idx].isActive {
+                state.competitors[idx].reputation = max(15, state.competitors[idx].reputation - 3)
+            }
+            addUniqueNews(key: "pr_blitz_\(state.totalMonthsPlayed)", tag: "狙击宣发", headline: "\(state.companyName) 发动全网声量攻势，强势抢占巨头发布日头条！", detail: "下一次模型发布会热度暴涨 +85%，直接分流竞品关注度。", isBreaking: true)
+        }
+        save()
+        showToast("宣发造势成功！下次发布热度加成达 +\(Int(state.nextLaunchHypeBonus * 100))%")
+    }
+
+    func hostStandalonePressConference(_ topic: PressConferenceTopic) {
+        guard state.prCooldownMonths == 0 else {
+            showToast("公关活动冷却中，还需 \(state.prCooldownMonths) 个月")
+            return
+        }
+        if topic == .vaultTeaser && state.modelVault.isEmpty {
+            showToast("内部模型冷库为空！请先训练并暂存至少 1 款模型再来展示 Demo")
+            return
+        }
+        guard state.cash >= topic.costUSD else {
+            showToast("现金不足，新闻发布会需 \(Formatters.currency(topic.costUSD))")
+            return
+        }
+        state.cash -= topic.costUSD
+        state.prCooldownMonths = 3
+
+        switch topic {
+        case .vaultTeaser:
+            let topVault = state.modelVault.max(by: { $0.eloScore < $1.eloScore })
+            state.nextLaunchHypeBonus = min(1.8, state.nextLaunchHypeBonus + 0.45)
+            state.vcHypeIndex = min(3.20, state.vcHypeIndex + 0.09)
+            state.reputation = min(100, state.reputation + 5)
+            addUniqueNews(key: "pc_teaser_\(state.totalMonthsPlayed)", tag: "新闻发布会", headline: "\(state.companyName) 召开发布会放出秘密项目 \(topVault?.codename ?? "Next") 震撼实机 Demo！", detail: "虽然尚未正式上市，但惊艳演示引爆全网期待，下一次正式发布热度 +45%！", isBreaking: true)
+        case .infraFlex:
+            state.reputation = min(100, state.reputation + 6)
+            state.vcHypeIndex = min(3.20, state.vcHypeIndex + 0.10)
+            applyStockShock(ticker: "NVDA", pctChange: 0.04)
+            addUniqueNews(key: "pc_infra_\(state.totalMonthsPlayed)", tag: "新闻发布会", headline: "\(state.companyName) 召开算力与硬件战略发布会，晒出 \(String(format: "%.1f", state.powerCapacityMW)) MW 算力版图！", detail: "华尔街分析师集体上调评级，科技板块受提振。", isBreaking: true)
+        case .safetyManifesto:
+            state.regulatoryPressure = max(0, state.regulatoryPressure - 16)
+            state.safetyAlignment = min(100, state.safetyAlignment + 8)
+            state.reputation = min(100, state.reputation + 5)
+            addUniqueNews(key: "pc_safety_\(state.totalMonthsPlayed)", tag: "新闻发布会", headline: "\(state.companyName) 召开 AI 安全治理发布会，公开红队评测框架", detail: "政府监管压力大幅下降 (-16)，企业客户信任度显著增强。", isBreaking: false)
+        }
+        save()
+        showToast("新闻发布会圆满成功！")
+    }
+
+    func conductInterview(outlet: InterviewOutlet, stance: InterviewStance) {
+        guard state.interviewCooldownMonths == 0 else {
+            showToast("媒体专访冷却中，还需 \(state.interviewCooldownMonths) 个月")
+            return
+        }
+        state.interviewCooldownMonths = 3
+
+        switch stance {
+        case .visionaryHype:
+            state.vcHypeIndex = min(3.20, state.vcHypeIndex + 0.12)
+            state.regulatoryPressure = min(100, state.regulatoryPressure + 5)
+            state.reputation = min(100, state.reputation + 4)
+            applyStockShock(ticker: "NVDA", pctChange: 0.03)
+            postSocial(platform: .x, handle: "@tech_podcasts", content: "\(state.founderName) 在 \(outlet.rawValue) 放话“通用 AGI 就在眼前，算力就是新石油”，金句已经刷屏硅谷投资圈！🎙️", likes: Int.random(in: 4200...18000), tag: "#重磅专访")
+        case .humbleEngineering:
+            state.reputation = min(100, state.reputation + 6)
+            state.githubStars += 3_500
+            state.teamMorale = min(100, state.teamMorale + 5)
+            postSocial(platform: .hackerNews, handle: "pragmatic_eng", content: "刚看完 \(state.founderName) 在 \(outlet.rawValue) 的访谈，不画大饼全讲工程细节，这才是值得尊敬的 AI 实验室。", likes: Int.random(in: 2400...9500), tag: "#深度对话")
+        case .aggressiveRival:
+            state.githubStars += 6_500
+            state.nextLaunchHypeBonus = min(1.8, state.nextLaunchHypeBonus + 0.25)
+            state.reputation = min(100, state.reputation + 3)
+            postSocial(platform: .cnCommunity, handle: "脉脉 · 吃瓜群众", content: "火药味拉满！\(state.founderName) 在 \(outlet.rawValue) 直接点名暗讽闭源巨头傲慢守旧，热搜第一预定 🍿🔥", likes: Int.random(in: 5500...25000), tag: "#行业交锋")
+        }
+
+        addUniqueNews(
+            key: "interview_\(state.totalMonthsPlayed)",
+            tag: "深度专访",
+            headline: "\(state.founderName) 做客【\(outlet.rawValue)】引爆行业热议",
+            detail: "面对尖锐提问，创始人表态：\(stance.rawValue)",
+            isBreaking: false
+        )
+        save()
+        showToast("专访播出引发热议！")
+    }
+
 }

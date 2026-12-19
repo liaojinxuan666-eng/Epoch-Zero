@@ -4,6 +4,7 @@ struct CompanyHubView: View {
     @EnvironmentObject var engine: GameEngine
     @State private var showNegotiationSheet = false
     @State private var showDevDaySheet = false
+    @State private var showPRMediaSheet = false
     @State private var showLegendSheet = false
     @State private var showResetConfirm = false
 
@@ -18,8 +19,7 @@ struct CompanyHubView: View {
                 teamCard
                 settingsCard
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(14)
         }
         .background(TerminalTheme.background)
         .sheet(isPresented: $showNegotiationSheet) {
@@ -30,15 +30,21 @@ struct CompanyHubView: View {
             DevDaySheet()
                 .environmentObject(engine)
         }
+        .sheet(isPresented: $showPRMediaSheet) {
+            PRMediaSheet()
+                .environmentObject(engine)
+        }
         .sheet(isPresented: $showLegendSheet) {
             LegendHeadhuntSheet()
                 .environmentObject(engine)
         }
-        .confirmationDialog("确定要重置当前存档并重新开局吗？", isPresented: $showResetConfirm, titleVisibility: .visible) {
-            Button("确认重开", role: .destructive) {
+        .alert("确认重开新档？", isPresented: $showResetConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("重开", role: .destructive) {
                 engine.resetGame()
             }
-            Button("取消", role: .cancel) {}
+        } message: {
+            Text("当前存档将被清空，回到开局创建界面。")
         }
     }
 
@@ -46,27 +52,26 @@ struct CompanyHubView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("\(engine.state.origin.flag) \(engine.state.founderName) · \(engine.state.background.rawValue)")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white)
-                    Spacer()
-                    TagPill(text: engine.state.hq.rawValue, color: TerminalTheme.accentCyan)
-                }
-
-                HStack(spacing: 8) {
-                    ForEach(engine.state.talents) { talent in
-                        TagPill(text: "天赋：\(talent.rawValue)", color: TerminalTheme.accentPurple)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(engine.state.companyName)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("创始人 \(engine.state.founderName) · \(engine.state.origin.flag) \(engine.state.origin.rawValue) · 总部 \(engine.state.hq.rawValue)")
+                            .font(.system(size: 11))
+                            .foregroundColor(TerminalTheme.textSecondary)
                     }
+                    Spacer()
+                    TagPill(text: engine.state.fundingStage.title, color: TerminalTheme.accentCyan)
                 }
 
                 Divider().background(TerminalTheme.border)
 
                 HStack {
-                    statColumn(label: "月度薪资", value: Formatters.currency(engine.state.monthlySalaries), color: TerminalTheme.accentAmber)
+                    statColumn(label: "创始人持股", value: "\(Int(engine.state.founderEquity * 100))%", color: TerminalTheme.accentAmber)
                     Spacer()
-                    statColumn(label: "月度算力/推理", value: Formatters.currency(engine.state.monthlyComputeOverhead), color: TerminalTheme.accentPurple)
+                    statColumn(label: "团队士气", value: "\(Int(engine.state.teamMorale))%", color: engine.state.teamMorale >= 55 ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
                     Spacer()
-                    statColumn(label: "创始人持股", value: "\(Int(engine.state.founderEquity * 100))%", color: TerminalTheme.accentGreen)
+                    statColumn(label: "组织效率", value: "\(Int(engine.state.orgEfficiency * 100))%", color: engine.state.orgEfficiency >= 0.80 ? TerminalTheme.accentCyan : TerminalTheme.accentAmber)
                 }
             }
         }
@@ -75,10 +80,10 @@ struct CompanyHubView: View {
     private func statColumn(label: String, value: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.system(size: 11))
+                .font(.system(size: 10))
                 .foregroundColor(TerminalTheme.textSecondary)
             Text(value)
-                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                .font(.system(size: 14, weight: .bold, design: .monospaced))
                 .foregroundColor(color)
         }
     }
@@ -86,81 +91,111 @@ struct CompanyHubView: View {
     private var executiveActionsCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("CEO 战略动作：谈判 & DevDay", systemImage: "megaphone.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(TerminalTheme.accentGreen)
-                    Spacer()
-                    TagPill(text: engine.state.fundingStage.title, color: TerminalTheme.accentGreen)
+                Text("高管决策中心")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+
+                if engine.state.vcBlacklistMonths > 0 {
+                    Text("⚠️ 你已被顶级 VC 投资圈拉黑，剩余 \(engine.state.vcBlacklistMonths) 个月无法推进机构融资")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(TerminalTheme.accentRed)
                 }
 
-                HStack(spacing: 10) {
-                    Button {
-                        showNegotiationSheet = true
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: "handshake.fill")
-                                .font(.system(size: 16))
-                            Text("融资与商务谈判")
-                                .font(.system(size: 12, weight: .bold))
-                            Text(engine.state.negotiationCooldownMonths > 0 ? "冷却 \(engine.state.negotiationCooldownMonths) 月" : "3轮互动博弈")
+                Button {
+                    showNegotiationSheet = true
+                } label: {
+                    HStack {
+                        Image(systemName: "briefcase.fill")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("商务与融资谈判桌（失败有真实惩罚）")
+                                .font(.system(size: 13, weight: .bold))
+                            Text(engine.state.negotiationCooldownMonths > 0
+                                 ? "谈判冷却中，还需 \(engine.state.negotiationCooldownMonths) 个月"
+                                 : "与 VC / NVIDIA 渠道 / 财富 500 强多轮博弈")
                                 .font(.system(size: 10))
-                                .opacity(0.8)
+                                .opacity(0.85)
                         }
-                        .foregroundColor(.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(engine.state.negotiationCooldownMonths > 0 ? Color.gray : TerminalTheme.accentGreen)
-                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                        Spacer()
+                        Image(systemName: "chevron.right")
                     }
+                    .foregroundColor(.black)
+                    .padding(12)
+                    .background(engine.state.negotiationCooldownMonths == 0 ? TerminalTheme.accentGreen : TerminalTheme.textSecondary)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .disabled(engine.state.negotiationCooldownMonths > 0)
 
-                    Button {
-                        showDevDaySheet = true
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: "sparkles.tv.fill")
-                                .font(.system(size: 16))
-                            Text("举办年度 DevDay")
-                                .font(.system(size: 12, weight: .bold))
-                            Text(engine.state.devDayCooldownMonths > 0 ? "冷却 \(engine.state.devDayCooldownMonths) 月" : "引爆全网生态")
+                Button {
+                    showDevDaySheet = true
+                } label: {
+                    HStack {
+                        Image(systemName: "sparkles.tv.fill")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("举办年度开发者大会 (DevDay)")
+                                .font(.system(size: 13, weight: .bold))
+                            Text(engine.state.devDayCooldownMonths > 0
+                                 ? "筹备冷却中，还需 \(engine.state.devDayCooldownMonths) 个月"
+                                 : "发布 Agent SDK / 开源周 / 价格战 / AGI 预告")
                                 .font(.system(size: 10))
-                                .opacity(0.8)
+                                .opacity(0.85)
                         }
-                        .foregroundColor(.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(engine.state.devDayCooldownMonths > 0 ? Color.gray : TerminalTheme.accentPurple)
-                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                        Spacer()
+                        Image(systemName: "chevron.right")
                     }
+                    .foregroundColor(.black)
+                    .padding(12)
+                    .background(engine.state.devDayCooldownMonths == 0 ? TerminalTheme.accentCyan : TerminalTheme.textSecondary)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .disabled(engine.state.devDayCooldownMonths > 0)
+
+                Button {
+                    showPRMediaSheet = true
+                } label: {
+                    HStack {
+                        Image(systemName: "megaphone.fill")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("宣发造势 · 专题发布会 · 媒体专访")
+                                .font(.system(size: 13, weight: .bold))
+                            Text(engine.state.nextLaunchHypeBonus > 0
+                                 ? "下次发布已累计 +\(Int(engine.state.nextLaunchHypeBonus * 100))% 热度加成"
+                                 : "神秘盲测 / 媒体吹风 / 冷库 Demo 预告 / 创始人专访")
+                                .font(.system(size: 10))
+                                .opacity(0.85)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                    .foregroundColor(.black)
+                    .padding(12)
+                    .background(TerminalTheme.accentAmber)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
         }
     }
 
-    // MARK: - AI Safety Alignment & Government Regulatory Monitor
     private var safetyAndRegulationCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 9) {
+        let auditCost = max(350_000.0, engine.state.valuation * 0.008)
+        return GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("AI 安全对齐与政府监管风控", systemImage: "shield.lefthalf.filled")
+                    Image(systemName: "shield.lefthalf.filled")
+                        .foregroundColor(TerminalTheme.accentAmber)
+                    Text("AI 安全对齐 & 政府监管铁拳")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(TerminalTheme.accentCyan)
+                        .foregroundColor(.white)
                     Spacer()
-                    if engine.state.regulatoryPressure > 55 || engine.state.safetyAlignment < 45 {
-                        TagPill(text: "高风险预警", color: TerminalTheme.accentRed)
-                    } else {
-                        TagPill(text: "合规可控", color: TerminalTheme.accentGreen)
-                    }
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("安全对齐水平（过低易触发 AI 模型失控）")
+                        Text("AI 安全对齐度（低则触发失控事件）")
                             .font(.system(size: 11))
                             .foregroundColor(TerminalTheme.textSecondary)
                         Spacer()
-                        Text("\(Int(engine.state.safetyAlignment))/100")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        Text("\(Int(engine.state.safetyAlignment))%")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundColor(engine.state.safetyAlignment >= 50 ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
                     }
                     ProgressView(value: engine.state.safetyAlignment / 100.0)
@@ -169,28 +204,33 @@ struct CompanyHubView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("政府监管压力（过高易触发强制审查与限制）")
+                        Text("政府监管压力（≥65%冻算力 · ≥85%罚款停服）")
                             .font(.system(size: 11))
                             .foregroundColor(TerminalTheme.textSecondary)
                         Spacer()
-                        Text("\(Int(engine.state.regulatoryPressure))/100")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundColor(engine.state.regulatoryPressure <= 50 ? TerminalTheme.accentAmber : TerminalTheme.accentRed)
+                        Text("\(Int(engine.state.regulatoryPressure))%")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundColor(engine.state.regulatoryPressure >= 65 ? TerminalTheme.accentRed : TerminalTheme.accentAmber)
                     }
                     ProgressView(value: engine.state.regulatoryPressure / 100.0)
-                        .tint(engine.state.regulatoryPressure <= 50 ? TerminalTheme.accentAmber : TerminalTheme.accentRed)
+                        .tint(engine.state.regulatoryPressure >= 65 ? TerminalTheme.accentRed : TerminalTheme.accentAmber)
                 }
 
                 Button {
                     engine.investInSafetyAlignment()
                 } label: {
-                    Text("投入 $200K 开展安全红队审计（安全 +18 · 监管压力 -15）")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(TerminalTheme.accentCyan)
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    HStack {
+                        Text("启动第三方红队审计与合规报备")
+                            .font(.system(size: 12, weight: .bold))
+                        Spacer()
+                        Text(Formatters.currency(auditCost))
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(TerminalTheme.accentAmber)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
                 }
             }
         }
@@ -198,20 +238,18 @@ struct CompanyHubView: View {
 
     private var legendTeamCard: some View {
         GlassCard {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("真实传奇科学家阵容", systemImage: "star.leadinghalf.filled")
-                        .font(.system(size: 14, weight: .bold))
+                    Image(systemName: "star.fill")
                         .foregroundColor(TerminalTheme.accentAmber)
+                    Text("真实传奇科学家阵容")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
                     Spacer()
                     TagPill(text: "已招募 \(engine.state.hiredLegends.count) 位", color: TerminalTheme.accentAmber)
                 }
 
-                if engine.state.hiredLegends.isEmpty {
-                    Text("尚未招募传奇科学家。可猎头招募 Andrej Karpathy、Ilya Sutskever、Noam Shazeer、Jeff Dean、Tri Dao、梁文锋 等真实大牛！")
-                        .font(.system(size: 12))
-                        .foregroundColor(TerminalTheme.textSecondary)
-                } else {
+                if !engine.state.hiredLegends.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(engine.state.hiredLegends) { legend in
@@ -230,7 +268,7 @@ struct CompanyHubView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                         .background(TerminalTheme.accentAmber)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
                 }
             }
         }
@@ -239,49 +277,43 @@ struct CompanyHubView: View {
     private var strategyAndCultureCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
-                Text("高自由度战略与公司文化（随时可调）")
+                Text("战略路线与公司文化")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(TerminalTheme.accentCyan)
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                    ForEach(CompanyFocus.allCases) { item in
+                    ForEach(CompanyFocus.allCases) { f in
                         Button {
-                            engine.setCompanyFocus(item)
+                            engine.setCompanyFocus(f)
                         } label: {
-                            Text(item.rawValue)
+                            Text(f.rawValue)
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(engine.state.focus == item ? .black : .white)
+                                .foregroundColor(engine.state.focus == f ? .black : .white)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(engine.state.focus == item ? TerminalTheme.accentCyan : TerminalTheme.background)
+                                .padding(.vertical, 9)
+                                .background(engine.state.focus == f ? TerminalTheme.accentCyan : TerminalTheme.background)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                     }
                 }
-                Text(engine.state.focus.bonusText)
-                    .font(.system(size: 11))
-                    .foregroundColor(TerminalTheme.accentGreen)
 
                 Divider().background(TerminalTheme.border)
 
                 HStack(spacing: 8) {
-                    ForEach(CompanyCulture.allCases) { cult in
+                    ForEach(CompanyCulture.allCases) { c in
                         Button {
-                            engine.setCompanyCulture(cult)
+                            engine.setCompanyCulture(c)
                         } label: {
-                            Text(cult.rawValue)
+                            Text(c.rawValue)
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(engine.state.culture == cult ? .black : .white)
+                                .foregroundColor(engine.state.culture == c ? .black : .white)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
-                                .background(engine.state.culture == cult ? TerminalTheme.accentPurple : TerminalTheme.background)
+                                .background(engine.state.culture == c ? TerminalTheme.accentPurple : TerminalTheme.background)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                     }
                 }
-                Text(engine.state.culture.summary)
-                    .font(.system(size: 11))
-                    .foregroundColor(TerminalTheme.textSecondary)
             }
         }
     }
@@ -290,14 +322,18 @@ struct CompanyHubView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("常规研发与产品团队（共 \(engine.state.totalTeamCount) 人）")
+                    Text("研发与产品团队（共 \(engine.state.totalTeamCount) 人）")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(.white)
                     Spacer()
-                    if engine.state.starScientists > 0 {
-                        TagPill(text: "挖角专家 x\(engine.state.starScientists)", color: TerminalTheme.accentAmber)
-                    }
+                    Text("月薪 \(Formatters.currency(engine.state.monthlySalaries))")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(TerminalTheme.accentAmber)
                 }
+
+                Text("本月人才市场配额有限，且规模过大会触发组织沟通熵增（Brooks's Law）。")
+                    .font(.system(size: 11))
+                    .foregroundColor(TerminalTheme.textSecondary)
 
                 ForEach(StaffRole.allCases) { role in
                     let count: Int = {
@@ -307,6 +343,8 @@ struct CompanyHubView: View {
                         case .product: return engine.state.productEngineers
                         }
                     }()
+                    let pool = engine.remainingTalentPool(for: role)
+                    let cost = engine.hiringCost(for: role)
 
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -315,6 +353,7 @@ struct CompanyHubView: View {
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundColor(.white)
                                 TagPill(text: "\(count) 人", color: TerminalTheme.accentCyan)
+                                TagPill(text: "市场余 \(pool)", color: pool > 0 ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
                             }
                             Text(role.roleSummary)
                                 .font(.system(size: 11))
@@ -327,15 +366,16 @@ struct CompanyHubView: View {
                             VStack(spacing: 1) {
                                 Text("招聘")
                                     .font(.system(size: 12, weight: .bold))
-                                Text(Formatters.currency(engine.hiringCost(for: role)))
+                                Text(Formatters.currency(cost))
                                     .font(.system(size: 10, design: .monospaced))
                             }
                             .foregroundColor(.black)
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(TerminalTheme.accentCyan)
+                            .padding(.vertical, 7)
+                            .background(pool > 0 ? TerminalTheme.accentCyan : TerminalTheme.textSecondary)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
+                        .disabled(pool <= 0)
                     }
                     .padding(10)
                     .background(TerminalTheme.background)
@@ -357,15 +397,15 @@ struct CompanyHubView: View {
                         .foregroundColor(TerminalTheme.textSecondary)
                 }
                 Spacer()
-                Button(role: .destructive) {
+                Button {
                     showResetConfirm = true
                 } label: {
                     Text("重开新档")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(TerminalTheme.accentRed)
+                        .foregroundColor(.white)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(TerminalTheme.accentRed.opacity(0.15))
+                        .padding(.vertical, 8)
+                        .background(TerminalTheme.accentRed.opacity(0.85))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
             }

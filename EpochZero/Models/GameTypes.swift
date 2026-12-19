@@ -318,6 +318,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
     case a100 = "NVIDIA A100 80GB"
     case h100 = "NVIDIA H100 SXM"
     case b200 = "NVIDIA Blackwell B200"
+    case rubin = "NVIDIA Vera Rubin R100"
 
     var id: String { rawValue }
 
@@ -329,6 +330,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .a100: return 2020
         case .h100: return 2022
         case .b200: return 2024
+        case .rubin: return 2026
         }
     }
 
@@ -340,6 +342,8 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .a100: return 5
         case .h100: return 3
         case .b200: return 12
+        case .rubin: return 8
+        case .rubin: return 3
         }
     }
 
@@ -351,6 +355,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .a100: return 18.0
         case .h100: return 55.0
         case .b200: return 140.0
+        case .rubin: return 320.0
         }
     }
 
@@ -362,6 +367,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .a100: return 16_000
         case .h100: return 34_000
         case .b200: return 48_000
+        case .rubin: return 72_000
         }
     }
 
@@ -373,13 +379,41 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .a100: return 260
         case .h100: return 450
         case .b200: return 750
+        case .rubin: return 1_150
         }
     }
 
     var subjectToExportBan: Bool {
         switch self {
-        case .a100, .h100, .b200: return true
+        case .a100, .h100, .b200, .rubin: return true
         default: return false
+        }
+    }
+
+    /// Real data-center power draw per GPU (including networking & cooling PUE) in MW
+    var powerMW: Double {
+        switch self {
+        case .gtx1080Ti: return 0.00035
+        case .teslaP100: return 0.00045
+        case .teslaV100: return 0.00055
+        case .a100: return 0.00080
+        case .h100: return 0.00120
+        case .b200: return 0.00200
+        case .rubin: return 0.00320
+        }
+    }
+
+    /// Global monthly supply allocation cap per company (TSMC CoWoS bottleneck)
+    var monthlySupplyCap: Int {
+        switch self {
+        case .gtx1080Ti: return 64
+        case .teslaP100: return 48
+        case .teslaV100: return 32
+        case .a100: return 24
+        case .h100: return 16
+        case .b200: return 12
+        case .rubin: return 8
+        case .rubin: return 3
         }
     }
 
@@ -391,6 +425,7 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .a100: return "80GB · 大模型主力"
         case .h100: return "80GB · FP8 核弹"
         case .b200: return "192GB · 百万卡时代"
+        case .rubin: return "288GB HBM4 · 推理工厂"
         }
     }
 }

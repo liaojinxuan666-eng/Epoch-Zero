@@ -1,11 +1,19 @@
 import Foundation
 
+// MARK: - 12 Frontier Model Architectures (Unlock via History OR R&D Center!)
 enum ModelArchitecture: String, Codable, CaseIterable, Identifiable {
     case lstm = "LSTM / Seq2Seq"
     case transformerDense = "Transformer (Dense)"
+    case encoderDecoderT5 = "Encoder-Decoder (T5)"
     case transformerRLHF = "Transformer + RLHF"
-    case sparseMoE = "Sparse MoE"
-    case reasoningRL = "Reasoning RL (o1范式)"
+    case sparseMoE = "Sparse MoE (混合专家)"
+    case mambaSSM = "Mamba / SSM 状态空间"
+    case reasoningRL = "Reasoning RL (o1/R1范式)"
+    case hybridSSM = "Hybrid Attention-SSM"
+    case diffusionLLM = "Diffusion LLM (扩散文本)"
+    case nativeOmni = "Native Multimodal Omni"
+    case worldModelJEPA = "World Model / JEPA"
+    case recursiveLooped = "Looped Transformer (递归推理)"
 
     var id: String { rawValue }
 
@@ -13,19 +21,89 @@ enum ModelArchitecture: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .lstm: return 0.72
         case .transformerDense: return 1.00
+        case .encoderDecoderT5: return 1.08
         case .transformerRLHF: return 1.22
         case .sparseMoE: return 1.38
-        case .reasoningRL: return 1.62
+        case .mambaSSM: return 1.32
+        case .reasoningRL: return 1.60
+        case .hybridSSM: return 1.48
+        case .diffusionLLM: return 1.44
+        case .nativeOmni: return 1.56
+        case .worldModelJEPA: return 1.66
+        case .recursiveLooped: return 1.72
         }
     }
 
     var computeEfficiency: Double {
         switch self {
-        case .lstm: return 1.0
+        case .lstm: return 1.00
         case .transformerDense: return 0.95
-        case .transformerRLHF: return 0.85
-        case .sparseMoE: return 1.35
-        case .reasoningRL: return 0.80
+        case .encoderDecoderT5: return 0.98
+        case .transformerRLHF: return 0.88
+        case .sparseMoE: return 1.40
+        case .mambaSSM: return 1.45
+        case .reasoningRL: return 0.82
+        case .hybridSSM: return 1.30
+        case .diffusionLLM: return 1.55
+        case .nativeOmni: return 0.85
+        case .worldModelJEPA: return 0.78
+        case .recursiveLooped: return 1.20
+        }
+    }
+
+    var speedBonusTokSec: Double {
+        switch self {
+        case .sparseMoE: return 38
+        case .mambaSSM: return 55
+        case .diffusionLLM: return 110
+        case .hybridSSM: return 45
+        case .recursiveLooped: return 22
+        default: return 0
+        }
+    }
+
+    var researchCostUSD: Double {
+        switch self {
+        case .lstm: return 0
+        case .transformerDense: return 350_000
+        case .encoderDecoderT5: return 550_000
+        case .transformerRLHF: return 1_200_000
+        case .sparseMoE: return 2_600_000
+        case .mambaSSM: return 2_200_000
+        case .reasoningRL: return 4_500_000
+        case .hybridSSM: return 3_800_000
+        case .diffusionLLM: return 5_200_000
+        case .nativeOmni: return 6_500_000
+        case .worldModelJEPA: return 8_500_000
+        case .recursiveLooped: return 9_500_000
+        }
+    }
+
+    var researchMonths: Int {
+        switch self {
+        case .lstm: return 0
+        case .transformerDense, .encoderDecoderT5: return 2
+        case .transformerRLHF, .mambaSSM: return 3
+        case .sparseMoE, .hybridSSM: return 3
+        case .reasoningRL, .diffusionLLM, .nativeOmni: return 4
+        case .worldModelJEPA, .recursiveLooped: return 5
+        }
+    }
+
+    var minResearchers: Int {
+        switch self {
+        case .lstm: return 1
+        case .transformerDense: return 3
+        case .encoderDecoderT5: return 4
+        case .transformerRLHF: return 6
+        case .mambaSSM: return 7
+        case .sparseMoE: return 9
+        case .hybridSSM: return 10
+        case .reasoningRL: return 12
+        case .diffusionLLM: return 14
+        case .nativeOmni: return 16
+        case .worldModelJEPA: return 18
+        case .recursiveLooped: return 20
         }
     }
 
@@ -33,11 +111,182 @@ enum ModelArchitecture: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .lstm: return "2017 年前的循环神经网络，适合小规模翻译与文本任务。"
         case .transformerDense: return "自注意力机制彻底改变序列建模，Scaling Law 的基石。"
+        case .encoderDecoderT5: return "统一文本到文本框架，极适合翻译、摘要与检索增强。"
         case .transformerRLHF: return "引入人类反馈强化学习，实现对齐与对话爆发。"
-        case .sparseMoE: return "稀疏混合专家架构，大幅降低训练与推理成本。"
-        case .reasoningRL: return "通过强化学习扩展推理时思考链（CoT），攻克数学与编程。"
+        case .sparseMoE: return "稀疏混合专家架构，极低激活参数换取超大知识容量与极速吞吐。"
+        case .mambaSSM: return "选择性状态空间模型，线性复杂度轻松驾驭百万级超长上下文。"
+        case .reasoningRL: return "通过强化学习扩展推理时思考链（CoT），攻克数学与编程巅峰。"
+        case .hybridSSM: return "融合 Attention 精准检索与 SSM 高效长序列推理的混合架构。"
+        case .diffusionLLM: return "非自回归扩散语言模型，整段并行去噪生成，输出速度突破天际！"
+        case .nativeOmni: return "原生统一文本、视觉、语音与视频 Token 的端到端全模态基座。"
+        case .worldModelJEPA: return "在潜空间预测物理世界动态规律，突破纯文本天花板。"
+        case .recursiveLooped: return "通过深度循环计算复用参数，以小规模权重爆发顶尖推理智力！"
         }
     }
+}
+
+// MARK: - 16 Core R&D & TPS Acceleration Technologies (R&D Center)
+enum CoreTechItem: String, Codable, CaseIterable, Identifiable {
+    case flashAttention = "FlashAttention / Ring Attention"
+    case ropeYaRN = "RoPE / YaRN 百万长上下文"
+    case flashDecoding = "FlashDecoding & Split-K 极速解码"
+    case prefixCaching = "Prefix Caching & 语义 KV 路由"
+    case continuousBatching = "Continuous Batching 零气泡流水线"
+    case mlaKV = "MLA 多头潜在注意力 (KV 压缩)"
+    case fp4Kernels = "FP8 / FP4 低精度训练与量化核"
+    case ptxCustomKernels = "手写 PTX / Triton 极限汇编核"
+    case w4a4Quant = "W4A4 极致低比特推理量化"
+    case speculativeMTP = "MTP 多 Token 预测 & 投机解码"
+    case sramWaferServing = "SRAM 晶圆级极速推理引擎 (对标 Groq)"
+    case grpoFramework = "GRPO 无 Critic 推理强化框架"
+    case mcpSandbox = "MCP 工具协议 & 代码沙盒内核"
+    case mechInterp = "机械可解释性与宪法安全护栏"
+    case syntheticVerifier = "可验证合成数据飞轮 (Verifier)"
+    case pdDisaggregated = "PD 分离分布式推理集群"
+
+    var id: String { rawValue }
+
+    var tpsBonus: Double {
+        switch self {
+        case .flashDecoding: return 40
+        case .prefixCaching: return 30
+        case .continuousBatching: return 35
+        case .fp4Kernels: return 45
+        case .ptxCustomKernels: return 55
+        case .w4a4Quant: return 70
+        case .speculativeMTP: return 65
+        case .sramWaferServing: return 140
+        default: return 0
+        }
+    }
+
+    var costUSD: Double {
+        switch self {
+        case .flashAttention: return 420_000
+        case .ropeYaRN: return 380_000
+        case .flashDecoding: return 620_000
+        case .prefixCaching: return 540_000
+        case .continuousBatching: return 780_000
+        case .mlaKV: return 1_200_000
+        case .fp4Kernels: return 1_500_000
+        case .ptxCustomKernels: return 1_650_000
+        case .w4a4Quant: return 1_900_000
+        case .speculativeMTP: return 1_350_000
+        case .sramWaferServing: return 4_800_000
+        case .grpoFramework: return 1_800_000
+        case .mcpSandbox: return 950_000
+        case .mechInterp: return 1_100_000
+        case .syntheticVerifier: return 2_200_000
+        case .pdDisaggregated: return 2_600_000
+        }
+    }
+
+    var months: Int {
+        switch self {
+        case .flashAttention, .ropeYaRN, .mcpSandbox, .flashDecoding, .prefixCaching: return 2
+        case .mlaKV, .fp4Kernels, .speculativeMTP, .mechInterp, .continuousBatching, .ptxCustomKernels, .w4a4Quant: return 3
+        case .grpoFramework, .syntheticVerifier, .pdDisaggregated, .sramWaferServing: return 4
+        }
+    }
+
+    var minStaff: Int {
+        switch self {
+        case .flashAttention, .ropeYaRN, .prefixCaching: return 3
+        case .mcpSandbox, .mechInterp, .flashDecoding, .continuousBatching: return 5
+        case .mlaKV, .fp4Kernels, .speculativeMTP, .ptxCustomKernels: return 8
+        case .grpoFramework, .syntheticVerifier, .pdDisaggregated, .w4a4Quant: return 12
+        case .sramWaferServing: return 16
+        }
+    }
+
+    var benefitSummary: String {
+        switch self {
+        case .flashAttention: return "训练速度 +18%，显著降低长序列显存占用"
+        case .ropeYaRN: return "模型上下文窗口跃升至 1M–2M，AA 榜单竞争力 +8"
+        case .flashDecoding: return "所有模型 TPS +40 tok/s，长上下文首字延迟 TTFT 暴降 35%"
+        case .prefixCaching: return "所有模型 TPS +30 tok/s，重复 Prompt 推理成本再降 18%"
+        case .continuousBatching: return "所有模型 TPS +35 tok/s，线上并发带宽上限 +60%"
+        case .mlaKV: return "KV Cache 占用暴降 80%，推理成本额外 -22%"
+        case .fp4Kernels: return "有效算力 +20%，所有模型 TPS +45 tok/s"
+        case .ptxCustomKernels: return "绕过框架手写汇编：有效算力 +12%，所有模型 TPS +55 tok/s"
+        case .w4a4Quant: return "所有模型 TPS +70 tok/s，推理显存与电费成本 -25%"
+        case .speculativeMTP: return "所有模型 TPS 暴涨 +65 tok/s，AA 速度与性价比双双起飞"
+        case .sramWaferServing: return "终极推理加速：所有模型 TPS +140 tok/s，直接制霸 AA 速度榜！"
+        case .grpoFramework: return "后训练 RL 费用 -35%，数学与代码跑分额外 +4%"
+        case .mcpSandbox: return "Coding 跑分 +5%，Agent 产品收入 +22%"
+        case .mechInterp: return "安全对齐上限 +15，政府监管压力每月自动缓解"
+        case .syntheticVerifier: return "突破语料枯竭墙，所有新模型基座 Elo +35"
+        case .pdDisaggregated: return "推理并发上限翻倍 (+100%)，彻底告别 HTTP 429"
+        }
+    }
+}
+
+// MARK: - 6 Launchable AI Commercial Products (R&D Center)
+enum AIProductType: String, Codable, CaseIterable, Identifiable {
+    case consumerChatApp = "全端 AI 对话 App (C端订阅)"
+    case codingAgentIDE = "AI 编程 IDE & 终端 Agent"
+    case deepResearchEngine = "Deep Research 深度研究引擎"
+    case videoOmniStudio = "多模态视频与语音生成工作室"
+    case enterpriseSovereign = "企业私有化与主权 AI 平台"
+    case embodiedRobotSDK = "具身智能 / 机器人大脑 SDK"
+
+    var id: String { rawValue }
+
+    var launchCostUSD: Double {
+        switch self {
+        case .consumerChatApp: return 500_000
+        case .codingAgentIDE: return 1_200_000
+        case .deepResearchEngine: return 1_600_000
+        case .videoOmniStudio: return 3_200_000
+        case .enterpriseSovereign: return 2_400_000
+        case .embodiedRobotSDK: return 5_500_000
+        }
+    }
+
+    var minEloRequired: Int {
+        switch self {
+        case .consumerChatApp: return 950
+        case .codingAgentIDE: return 1120
+        case .deepResearchEngine: return 1220
+        case .videoOmniStudio: return 1280
+        case .enterpriseSovereign: return 1180
+        case .embodiedRobotSDK: return 1380
+        }
+    }
+
+    var baseMonthlyRevenueUSD: Double {
+        switch self {
+        case .consumerChatApp: return 320_000
+        case .codingAgentIDE: return 680_000
+        case .deepResearchEngine: return 750_000
+        case .videoOmniStudio: return 1_150_000
+        case .enterpriseSovereign: return 950_000
+        case .embodiedRobotSDK: return 1_800_000
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .consumerChatApp: return "大众级 C 端月费订阅，随模型综合智力与声望稳定创收"
+        case .codingAgentIDE: return "对标 Cursor / Claude Code，享受 Agent Harness 与 MCP 高额加成"
+        case .deepResearchEngine: return "面向投行与科研的深度报告 Agent，极高客单价"
+        case .videoOmniStudio: return "高流量多媒体创作工具，引爆全网热议与 C 端爆发收入"
+        case .enterpriseSovereign: return "面向银行与政企的私有化部署平台，要求较高安全对齐度"
+        case .embodiedRobotSDK: return "输出物理世界规划大脑给人形机器人厂商，千亿级蓝海"
+        }
+    }
+}
+
+struct ActiveArchResearch: Codable {
+    let arch: ModelArchitecture
+    var monthsRemaining: Int
+    let totalMonths: Int
+}
+
+struct ActiveTechResearch: Codable {
+    let tech: CoreTechItem
+    var monthsRemaining: Int
+    let totalMonths: Int
 }
 
 enum ParameterScale: String, Codable, CaseIterable, Identifiable {
@@ -53,37 +302,56 @@ enum ParameterScale: String, Codable, CaseIterable, Identifiable {
 
     var computeRequired: Double {
         switch self {
-        case .p100M: return 12
-        case .p1B: return 60
-        case .p7B: return 280
-        case .p70B: return 1_800
-        case .p175B: return 6_500
-        case .p405B: return 18_000
-        case .p1T: return 55_000
+        case .p100M: return 18
+        case .p1B: return 95
+        case .p7B: return 460
+        case .p70B: return 3_200
+        case .p175B: return 12_500
+        case .p405B: return 38_000
+        case .p1T: return 120_000
         }
     }
 
     var baseEloPotential: Double {
         switch self {
-        case .p100M: return 860
-        case .p1B: return 950
-        case .p7B: return 1060
-        case .p70B: return 1185
+        case .p100M: return 855
+        case .p1B: return 945
+        case .p7B: return 1055
+        case .p70B: return 1180
         case .p175B: return 1265
-        case .p405B: return 1345
-        case .p1T: return 1435
+        case .p405B: return 1350
+        case .p1T: return 1445
         }
     }
 
     var inferenceCostFactor: Double {
         switch self {
-        case .p100M: return 0.2
-        case .p1B: return 0.5
-        case .p7B: return 1.2
-        case .p70B: return 4.0
-        case .p175B: return 9.0
-        case .p405B: return 18.0
-        case .p1T: return 36.0
+        case .p100M: return 0.25
+        case .p1B: return 0.65
+        case .p7B: return 1.6
+        case .p70B: return 5.2
+        case .p175B: return 12.0
+        case .p405B: return 24.0
+        case .p1T: return 48.0
+        }
+    }
+
+    var baseTokPerSec: Double {
+        switch self {
+        case .p100M: return 240
+        case .p1B: return 190
+        case .p7B: return 145
+        case .p70B: return 88
+        case .p175B: return 62
+        case .p405B: return 44
+        case .p1T: return 32
+        }
+    }
+
+    var requiresGovClearance: Bool {
+        switch self {
+        case .p175B, .p405B, .p1T: return true
+        default: return false
         }
     }
 }
@@ -98,28 +366,293 @@ enum DataStrategy: String, Codable, CaseIterable, Identifiable {
 
     var costUSD: Double {
         switch self {
-        case .webCrawl: return 35_000
-        case .curatedCode: return 180_000
-        case .licensedData: return 850_000
-        case .syntheticFlywheel: return 420_000
+        case .webCrawl: return 45_000
+        case .curatedCode: return 240_000
+        case .licensedData: return 1_200_000
+        case .syntheticFlywheel: return 650_000
         }
     }
 
     var eloBonus: Double {
         switch self {
-        case .webCrawl: return -15
-        case .curatedCode: return 28
-        case .licensedData: return 55
-        case .syntheticFlywheel: return 75
+        case .webCrawl: return -20
+        case .curatedCode: return 26
+        case .licensedData: return 52
+        case .syntheticFlywheel: return 72
         }
     }
 
     var summary: String {
         switch self {
-        case .webCrawl: return "成本极低，但噪声大、模型上限偏低"
+        case .webCrawl: return "成本极低，但噪声大、版权与幻觉风险高"
         case .curatedCode: return "性价比最高，逻辑与编程能力提升明显"
         case .licensedData: return "合规无版权诉讼风险，综合语料质量顶级"
         case .syntheticFlywheel: return "需已有高分模型蒸馏生成，上限极高"
+        }
+    }
+}
+
+// MARK: - 5-Stage Authentic Modern LLM Training Pipeline
+enum TrainingPipelineStage: String, Codable {
+    case pretraining = "阶段 1/5 · 基座预训练"
+    case awaitingMidTraining = "阶段 2/5 · 待配置中期退火"
+    case midTraining = "阶段 2/5 · 中期退火与长文本"
+    case awaitingSFT = "阶段 3/5 · 待配置 SFT 微调"
+    case sft = "阶段 3/5 · SFT 指令微调"
+    case awaitingPostTraining = "阶段 4/5 · 待配置 RL 后训练"
+    case postTraining = "阶段 4/5 · RLHF / GRPO 强化"
+    case awaitingRedTeam = "阶段 5/5 · 待决定红队与量化"
+    case redTeaming = "阶段 5/5 · 红队压测与部署优化"
+}
+
+enum MidTrainingStrategy: String, Codable, CaseIterable, Identifiable {
+    case skip = "跳过中期退火（省时间）"
+    case codeMathAnneal = "代码/数学高密语料退火"
+    case longContextExt = "百万级长上下文持续预训练"
+
+    var id: String { rawValue }
+
+    var months: Int { self == .skip ? 0 : 1 }
+
+    var costUSD: Double {
+        switch self {
+        case .skip: return 0
+        case .codeMathAnneal: return 260_000
+        case .longContextExt: return 340_000
+        }
+    }
+
+    var eloDelta: Int {
+        switch self {
+        case .skip: return -18
+        case .codeMathAnneal: return 26
+        case .longContextExt: return 20
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .skip: return "0 耗时 · 免费；但知识密度偏低（Elo -18），上下文保持 32K"
+        case .codeMathAnneal: return "1 个月 · $260K；大幅抬升代码/数学基座能力（Elo +26）"
+        case .longContextExt: return "1 个月 · $340K；上下文窗口暴涨至 256K–1M（Elo +20）"
+        }
+    }
+}
+
+enum SFTStrategy: String, Codable, CaseIterable, Identifiable {
+    case skip = "跳过 SFT（仅用原始基座）"
+    case distilledSFT = "蒸馏指令微调（低成本快速）"
+    case expertHumanSFT = "顶级专家手工精标 SFT + ToolUse"
+
+    var id: String { rawValue }
+
+    var months: Int { self == .skip ? 0 : 1 }
+
+    var costUSD: Double {
+        switch self {
+        case .skip: return 0
+        case .distilledSFT: return 160_000
+        case .expertHumanSFT: return 480_000
+        }
+    }
+
+    var eloDelta: Int {
+        switch self {
+        case .skip: return -45
+        case .distilledSFT: return 16
+        case .expertHumanSFT: return 34
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .skip: return "0 耗时 · 免费；模型不会遵循复杂指令（Elo -45）"
+        case .distilledSFT: return "1 个月 · $160K；快速具备对话与基础工具调用（Elo +16）"
+        case .expertHumanSFT: return "1 个月 · $480K；顶级指令跟随与 Agent 工具调用（Elo +34）"
+        }
+    }
+}
+
+enum PostTrainingStrategy: String, Codable, CaseIterable, Identifiable {
+    case skipBase = "跳过 RL 后训练（直接进入压测）"
+    case standardRLHF = "标准 RLHF / DPO 人类偏好对齐"
+    case reasoningGRPO = "深度推理 RL (GRPO / 长思考链)"
+    case constitutionalSafety = "宪法安全对齐 (Constitutional AI)"
+
+    var id: String { rawValue }
+
+    var months: Int {
+        switch self {
+        case .skipBase: return 0
+        case .standardRLHF: return 1
+        case .reasoningGRPO: return 2
+        case .constitutionalSafety: return 2
+        }
+    }
+
+    var costUSD: Double {
+        switch self {
+        case .skipBase: return 0
+        case .standardRLHF: return 280_000
+        case .reasoningGRPO: return 950_000
+        case .constitutionalSafety: return 620_000
+        }
+    }
+
+    var eloDelta: Int {
+        switch self {
+        case .skipBase: return -30
+        case .standardRLHF: return 22
+        case .reasoningGRPO: return 58
+        case .constitutionalSafety: return 18
+        }
+    }
+
+    var safetyDelta: Double {
+        switch self {
+        case .skipBase: return -12
+        case .standardRLHF: return 6
+        case .reasoningGRPO: return -4
+        case .constitutionalSafety: return 20
+        }
+    }
+
+    var regDelta: Double {
+        switch self {
+        case .skipBase: return 10
+        case .standardRLHF: return -3
+        case .reasoningGRPO: return 6
+        case .constitutionalSafety: return -14
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .skipBase: return "0 耗时 · 免费；但缺乏偏好与推理强化（Elo -30，草莓题易翻车）"
+        case .standardRLHF: return "1 个月 · $280K；稳健提升对话体验（Elo +22，安全 +6）"
+        case .reasoningGRPO: return "2 个月 · $950K；数学/代码/草莓题飙升（Elo +58）"
+        case .constitutionalSafety: return "2 个月 · $620K；大幅拉高安全对齐（+20）与政府信任（监管 -14）"
+        }
+    }
+}
+
+enum RedTeamStrategy: String, Codable, CaseIterable, Identifiable {
+    case deepAudit = "深度红队安全压测 + FP8 推理量化（1 个月）"
+    case shipImmediately = "跳过红队与量化 · 立刻抢发上线！"
+
+    var id: String { rawValue }
+
+    var months: Int { self == .deepAudit ? 1 : 0 }
+    var costUSD: Double { self == .deepAudit ? 320_000 : 0 }
+    var safetyDelta: Double { self == .deepAudit ? 14 : -15 }
+    var regDelta: Double { self == .deepAudit ? -12 : 16 }
+
+    var summary: String {
+        switch self {
+        case .deepAudit: return "耗时 1 个月 · $320K；安全 +14、监管 -12、线上 tok/s 速度 +25%"
+        case .shipImmediately: return "立刻进发布会抢跑！但安全 -15、监管 +16，易引发越狱/失控丑闻"
+        }
+    }
+}
+
+// MARK: - Engineering Infrastructure & Agent Harness Tracks
+enum InfraTrack: String, Codable, CaseIterable, Identifiable {
+    case agentHarness = "Agent Harness 与工具编排"
+    case inferenceStack = "推理引擎与量化栈 (vLLM/FP4)"
+    case trainingInfra = "分布式训练基建 (3D并行/容错)"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .agentHarness: return "wrench.and.screwdriver.fill"
+        case .inferenceStack: return "gauge.with.dots.needle.67percent"
+        case .trainingInfra: return "server.rack"
+        }
+    }
+
+    func nextCost(currentLevel: Int) -> Double {
+        let base: Double
+        switch self {
+        case .agentHarness: base = 450_000
+        case .inferenceStack: base = 550_000
+        case .trainingInfra: base = 650_000
+        }
+        return base * pow(2.6, Double(currentLevel))
+    }
+
+    func minEngineers(currentLevel: Int) -> Int {
+        (currentLevel + 1) * 4
+    }
+
+    func levelEffectText(level: Int) -> String {
+        switch self {
+        case .agentHarness:
+            return "实战/Coding 等效 Elo +\(level * 14)，产品与企业客单价 +\(level * 12)%"
+        case .inferenceStack:
+            return "推理成本 -\(level * 11)%，AA 输出速度 +\(level * 18) tok/s"
+        case .trainingInfra:
+            return "集群有效 MFU +\(level * 9)%，Loss Spike 炸梯概率大幅下降"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .agentHarness:
+            return "代码沙盒、MCP 协议、浏览器操作与长程记忆编排。顶级 Harness 能让弱基座在实战榜单反杀！"
+        case .inferenceStack:
+            return "自研 PagedAttention、FP8/FP4 核函数与投机采样，缓解高并发推理烧钱与 HTTP 429 限流。"
+        case .trainingInfra:
+            return "ZeRO-3、异步容错 Checkpoint 与自动化数据清洗管线，支撑万卡集群稳定预训练。"
+        }
+    }
+}
+
+// MARK: - 4-Stage Self-Developed ASIC / TPU R&D
+enum ASICStage: Int, Codable, CaseIterable {
+    case notStarted = 0
+    case rtlDesign = 1
+    case tapeOut = 2
+    case compilerStack = 3
+    case massProduction = 4
+
+    var title: String {
+        switch self {
+        case .notStarted: return "未立项"
+        case .rtlDesign: return "1/4 · RTL 架构设计"
+        case .tapeOut: return "2/4 · 代工流片 (Tape-out)"
+        case .compilerStack: return "3/4 · 编译器与算子栈"
+        case .massProduction: return "已量产部署"
+        }
+    }
+
+    var nextStageCost: Double {
+        switch self {
+        case .notStarted: return 6_000_000
+        case .rtlDesign: return 28_000_000
+        case .tapeOut: return 16_000_000
+        case .compilerStack: return 12_000_000
+        case .massProduction: return 0
+        }
+    }
+
+    var nextStageMonths: Int {
+        switch self {
+        case .notStarted: return 4
+        case .rtlDesign: return 5
+        case .tapeOut: return 4
+        case .compilerStack: return 3
+        case .massProduction: return 0
+        }
+    }
+
+    var minInfraEngineers: Int {
+        switch self {
+        case .notStarted: return 6
+        case .rtlDesign: return 12
+        case .tapeOut: return 16
+        case .compilerStack: return 20
+        case .massProduction: return 0
         }
     }
 }
@@ -143,7 +676,7 @@ enum ReleaseLicense: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .openSourceApache: return "引爆 GitHub Stars 与开发者声望，打击闭源对手定价，靠企业私有化部署变现。"
         case .openWeights: return "兼顾社区口碑与企业授权费，生态与收入平衡。"
-        case .closedAPI: return "独享技术壁垒，按 Token 与订阅收取高额月度流水，但需承担推理算力开销。"
+        case .closedAPI: return "独享技术壁垒，按 Token 与订阅收取高额月度流水，但需承担高昂推理算力开销。"
         }
     }
 }
@@ -157,17 +690,25 @@ enum PricingTier: String, Codable, CaseIterable, Identifiable {
 
     var revenueMultiplier: Double {
         switch self {
-        case .aggressive: return 0.72
+        case .aggressive: return 0.68
         case .balanced: return 1.0
-        case .premium: return 1.28
+        case .premium: return 1.25
         }
     }
 
     var growthMultiplier: Double {
         switch self {
-        case .aggressive: return 1.50
+        case .aggressive: return 1.45
         case .balanced: return 1.0
-        case .premium: return 0.70
+        case .premium: return 0.65
+        }
+    }
+
+    var blendedPricePer1M: Double {
+        switch self {
+        case .aggressive: return 0.85
+        case .balanced: return 3.50
+        case .premium: return 12.00
         }
     }
 }
@@ -182,24 +723,24 @@ enum ConferenceScale: String, Codable, CaseIterable, Identifiable {
     var costUSD: Double {
         switch self {
         case .blogPost: return 0
-        case .siliconValleyKeynote: return 220_000
-        case .globalMegaLaunch: return 1_100_000
+        case .siliconValleyKeynote: return 280_000
+        case .globalMegaLaunch: return 1_500_000
         }
     }
 
     var hypeMultiplier: Double {
         switch self {
         case .blogPost: return 1.0
-        case .siliconValleyKeynote: return 1.45
-        case .globalMegaLaunch: return 2.15
+        case .siliconValleyKeynote: return 1.40
+        case .globalMegaLaunch: return 2.05
         }
     }
 
     var summary: String {
         switch self {
         case .blogPost: return "免费 · 稳健零翻车，主打开发者硬核口碑"
-        case .siliconValleyKeynote: return "$220K · 媒体与 VC 聚焦，曝光大幅提升"
-        case .globalMegaLaunch: return "$1.1M · 冲上全球热搜，估值与声望核爆"
+        case .siliconValleyKeynote: return "$280K · 媒体与 VC 聚焦，曝光大幅提升"
+        case .globalMegaLaunch: return "$1.5M · 冲上全球热搜，估值与声望核爆"
         }
     }
 }
@@ -213,14 +754,13 @@ enum ConferenceDemoStyle: String, Codable, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
-        case .liveCoding: return "震撼度极高（+10 声望），但有 18% 概率现场 Bug 翻车"
-        case .benchmarkRoast: return "全网流量爆炸（用户 +40%），但会激怒头部竞争对手"
-        case .openSourceBomb: return "社区彻底沸腾（GitHub Stars 额外 +120%），适合拉满声望"
+        case .liveCoding: return "震撼度极高（+10 声望），但有 22% 概率现场 Bug 翻车"
+        case .benchmarkRoast: return "全网流量爆炸（用户 +38%），但会激怒头部对手发动反击"
+        case .openSourceBomb: return "社区彻底沸腾（GitHub Stars 额外 +110%），适合拉满声望"
         }
     }
 }
 
-// MARK: - Annual DevDay / Developer Summit Themes
 enum DevDayTheme: String, Codable, CaseIterable, Identifiable {
     case agentSDK = "发布 Agent SDK & Function Calling"
     case openSourceInfra = "开源底层推理加速引擎（开源周模式）"
@@ -231,26 +771,187 @@ enum DevDayTheme: String, Codable, CaseIterable, Identifiable {
 
     var costUSD: Double {
         switch self {
-        case .agentSDK: return 350_000
-        case .openSourceInfra: return 200_000
-        case .apiPriceSlash: return 450_000
-        case .nextGenTeaser: return 600_000
+        case .agentSDK: return 420_000
+        case .openSourceInfra: return 260_000
+        case .apiPriceSlash: return 550_000
+        case .nextGenTeaser: return 750_000
         }
     }
 
     var summary: String {
         switch self {
-        case .agentSDK: return "引爆开发者生态：在役模型活跃用户 +25%，声望 +8"
-        case .openSourceInfra: return "极客社区封神：GitHub Stars +22k，声望 +10"
-        case .apiPriceSlash: return "血洗竞争对手：用户暴涨 +40%，直接重挫闭源对手声望"
-        case .nextGenTeaser: return "画饼拉满估值：VC 市场热度 +0.25，公司估值显著上扬"
+        case .agentSDK: return "引爆开发者生态：在役模型活跃用户 +22%，声望 +7"
+        case .openSourceInfra: return "极客社区封神：GitHub Stars +18k，声望 +9"
+        case .apiPriceSlash: return "血洗竞争对手：用户暴涨 +35%，重挫闭源对手声望但压低毛利"
+        case .nextGenTeaser: return "拉升市场预期：VC 热度 +0.18，但若 6 个月不交货会遭反噬"
         }
     }
+}
+
+
+// MARK: - Model Domains (LLM + 5 Non-LLM Frontier Model Types!)
+enum ModelDomain: String, Codable, CaseIterable, Identifiable {
+    case llm = "大语言模型 (LLM)"
+    case imageGen = "图像生成 (Diffusion / DiT)"
+    case videoGen = "视频生成 (Sora / Veo 路线)"
+    case audioMusic = "语音与音乐生成 (Audio / TTS)"
+    case ai4Science = "科学计算 (AlphaFold / 材料)"
+    case roboticsVLA = "具身机器人策略 (VLA / 控脑)"
+
+    var id: String { rawValue }
+
+    var shortBadge: String {
+        switch self {
+        case .llm: return "LLM"
+        case .imageGen: return "图像生成"
+        case .videoGen: return "视频生成"
+        case .audioMusic: return "语音音乐"
+        case .ai4Science: return "AI4Science"
+        case .roboticsVLA: return "具身 VLA"
+        }
+    }
+
+    var computeMultiplier: Double {
+        switch self {
+        case .llm: return 1.0
+        case .imageGen: return 0.65
+        case .videoGen: return 1.45
+        case .audioMusic: return 0.55
+        case .ai4Science: return 0.85
+        case .roboticsVLA: return 1.15
+        }
+    }
+
+    var revenueMultiplier: Double {
+        switch self {
+        case .llm: return 1.0
+        case .imageGen: return 1.18
+        case .videoGen: return 1.42
+        case .audioMusic: return 1.05
+        case .ai4Science: return 1.35
+        case .roboticsVLA: return 1.50
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .llm: return "通用对话、编程与推理主力，冲击 Artificial Analysis 综合天梯"
+        case .imageGen: return "非 LLM · 算力需求较低，引爆开源社区 LoRA 生态与创意订阅"
+        case .videoGen: return "非 LLM · 高算力消耗，自带病毒式破圈流量与影视广告高收入"
+        case .audioMusic: return "非 LLM · 极速迭代低成本，播客/配音/实时音乐订阅现金牛"
+        case .ai4Science: return "非 LLM · 攻克蛋白质折叠与新材料，斩获药企大单且降低监管压力"
+        case .roboticsVLA: return "非 LLM · 物理世界动作控制策略，赋能人形机器人与自动驾驶大厂"
+        }
+    }
+}
+
+// MARK: - 6 Researchable Multimodal Capabilities (Unlocked in R&D Center, Mounted in Training!)
+enum MultimodalCapability: String, Codable, CaseIterable, Identifiable {
+    case nativeVision = "原生视觉理解 (VLM)"
+    case realtimeVoice = "全双工实时语音交互"
+    case imageCreation = "原生图像生成与精准排版"
+    case physicsVideo = "物理级视频生成引擎"
+    case computerUseGUI = "实时屏幕操控 (Computer Use)"
+    case spatial3DVLA = "3D 空间与具身动作控制"
+
+    var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .nativeVision: return "视觉VLM"
+        case .realtimeVoice: return "实时语音"
+        case .imageCreation: return "原生生图"
+        case .physicsVideo: return "物理视频"
+        case .computerUseGUI: return "GUI操控"
+        case .spatial3DVLA: return "3D具身"
+        }
+    }
+
+    var researchCostUSD: Double {
+        switch self {
+        case .nativeVision: return 650_000
+        case .realtimeVoice: return 950_000
+        case .imageCreation: return 1_200_000
+        case .physicsVideo: return 2_800_000
+        case .computerUseGUI: return 1_650_000
+        case .spatial3DVLA: return 3_200_000
+        }
+    }
+
+    var researchMonths: Int {
+        switch self {
+        case .nativeVision, .realtimeVoice: return 2
+        case .imageCreation, .computerUseGUI: return 3
+        case .physicsVideo, .spatial3DVLA: return 4
+        }
+    }
+
+    var minResearchers: Int {
+        switch self {
+        case .nativeVision: return 4
+        case .realtimeVoice, .imageCreation: return 6
+        case .computerUseGUI: return 8
+        case .physicsVideo, .spatial3DVLA: return 12
+        }
+    }
+
+    /// Extra compute overhead when mounted onto a training job
+    var trainingComputeOverhead: Double {
+        switch self {
+        case .nativeVision: return 0.14
+        case .realtimeVoice: return 0.12
+        case .imageCreation: return 0.18
+        case .physicsVideo: return 0.30
+        case .computerUseGUI: return 0.16
+        case .spatial3DVLA: return 0.25
+        }
+    }
+
+    var eloBonus: Int {
+        switch self {
+        case .nativeVision: return 20
+        case .realtimeVoice: return 16
+        case .imageCreation: return 15
+        case .physicsVideo: return 26
+        case .computerUseGUI: return 24
+        case .spatial3DVLA: return 22
+        }
+    }
+
+    var revenueBonusPct: Double {
+        switch self {
+        case .nativeVision: return 0.12
+        case .realtimeVoice: return 0.18
+        case .imageCreation: return 0.16
+        case .physicsVideo: return 0.24
+        case .computerUseGUI: return 0.20
+        case .spatial3DVLA: return 0.22
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .nativeVision: return "原生看懂图表、代码截图与文档；训练挂载后 Elo +20、收入 +12%"
+        case .realtimeVoice: return "毫秒级情感语音打断交互；训练挂载后 Elo +16、C 端收入 +18%"
+        case .imageCreation: return "端到端统一生图与文字渲染；训练挂载后 Elo +15、收入 +16%"
+        case .physicsVideo: return "时空一致长视频生成；训练挂载后 Elo +26、引爆全网流量 (+24% 收入)"
+        case .computerUseGUI: return "直接看懂桌面并操作鼠标键盘；训练挂载后 Elo +24、Coding 暴涨"
+        case .spatial3DVLA: return "三维空间理解与机器人抓取控制；训练挂载后 Elo +22、收入 +22%"
+        }
+    }
+}
+
+struct ActiveMultimodalResearch: Codable {
+    let capability: MultimodalCapability
+    var monthsRemaining: Int
+    let totalMonths: Int
 }
 
 struct ActiveTrainingJob: Codable, Identifiable {
     let id: UUID
     var name: String
+    var domain: ModelDomain = .llm
+    var multimodalModules: [MultimodalCapability] = []
     let architecture: ModelArchitecture
     let scale: ParameterScale
     let dataStrategy: DataStrategy
@@ -262,6 +963,14 @@ struct ActiveTrainingJob: Codable, Identifiable {
     let startYear: Int
     let startMonth: Int
 
+    // 5-stage pipeline fields
+    var stage: TrainingPipelineStage = .pretraining
+    var stageMonthsRemaining: Int = 0
+    var midTrainingChoice: MidTrainingStrategy? = nil
+    var sftChoice: SFTStrategy? = nil
+    var postTrainingChoice: PostTrainingStrategy? = nil
+    var redTeamChoice: RedTeamStrategy? = nil
+
     var progress: Double {
         min(1.0, completedCompute / max(1.0, totalComputeNeeded))
     }
@@ -270,6 +979,8 @@ struct ActiveTrainingJob: Codable, Identifiable {
 struct ReleasedModel: Codable, Identifiable {
     let id: UUID
     let name: String
+    var domain: ModelDomain = .llm
+    var multimodalModules: [MultimodalCapability] = []
     let architecture: ModelArchitecture
     let scale: ParameterScale
     var license: ReleaseLicense
@@ -281,4 +992,253 @@ struct ReleasedModel: Codable, Identifiable {
     var githubStars: Int
     var monthlyRevenue: Double
     var activeUsersK: Double
+    var postTrainingUsed: PostTrainingStrategy = .standardRLHF
+    var redTeamPassed: Bool = true
+    var tokensPerSec: Double = 85.0
+    var contextWindow: String = "128K"
+}
+
+// MARK: - 8 Frontier Hardware R&D Technologies
+enum HardwareTechItem: String, Codable, CaseIterable, Identifiable {
+    case opticalInterconnect = "超高速片间互联 (NVLink 级)"
+    case immersionCooling = "浸没式液冷散热系统"
+    case hbm4Controller = "HBM4 堆叠显存控制器"
+    case cpoSiliconPhotonics = "硅光共封装互联 (CPO)"
+    case edgeNPUSoC = "自研端侧 NPU 推理芯片"
+    case customNVL72Rack = "高密度液冷整机柜 (NVL72 级)"
+    case waferScaleEngine = "晶圆级巨型芯片 (Wafer-Scale)"
+    case sovereignPackaging = "自主先进封装与国产替代工艺"
+
+    var id: String { rawValue }
+
+    var costUSD: Double {
+        switch self {
+        case .opticalInterconnect: return 1_800_000
+        case .immersionCooling: return 1_400_000
+        case .hbm4Controller: return 3_200_000
+        case .cpoSiliconPhotonics: return 4_500_000
+        case .edgeNPUSoC: return 5_200_000
+        case .customNVL72Rack: return 3_800_000
+        case .waferScaleEngine: return 14_000_000
+        case .sovereignPackaging: return 9_500_000
+        }
+    }
+
+    var months: Int {
+        switch self {
+        case .opticalInterconnect, .immersionCooling: return 3
+        case .hbm4Controller, .customNVL72Rack, .cpoSiliconPhotonics: return 4
+        case .edgeNPUSoC, .sovereignPackaging: return 5
+        case .waferScaleEngine: return 6
+        }
+    }
+
+    var minInfraEngineers: Int {
+        switch self {
+        case .opticalInterconnect, .immersionCooling: return 4
+        case .hbm4Controller, .customNVL72Rack: return 8
+        case .cpoSiliconPhotonics, .edgeNPUSoC: return 12
+        case .sovereignPackaging: return 15
+        case .waferScaleEngine: return 20
+        }
+    }
+
+    var tpsBonus: Double {
+        switch self {
+        case .hbm4Controller: return 45
+        case .cpoSiliconPhotonics: return 35
+        case .waferScaleEngine: return 110
+        default: return 0
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .opticalInterconnect: return "全集群有效算力 +18%，大幅降低多机训练炸梯概率"
+        case .immersionCooling: return "数据中心 PUE 骤降：GPU 月电费 -28%，现有机房电力利用率提升"
+        case .hbm4Controller: return "打破显存带宽墙：所有模型 TPS +45 tok/s，推理成本 -15%"
+        case .cpoSiliconPhotonics: return "光通信取代铜缆：全集群算力 +22%，所有模型 TPS +35 tok/s"
+        case .edgeNPUSoC: return "授权给手机/PC/汽车厂商，每月稳定带来 +$520K 硬件专利收入"
+        case .customNVL72Rack: return "单机柜算力密度翻倍：全集群算力 +20%，每月 GPU 采购配额 +50%"
+        case .waferScaleEngine: return "12 寸整片晶圆级超算芯片！算力 +35%，所有模型 TPS +110 tok/s！"
+        case .sovereignPackaging: return "突破先进封装卡脖子：免疫芯片出口禁令，且自研 ASIC 流片失败率减半"
+        }
+    }
+}
+
+// MARK: - 6 Buildable Global Supercomputing Data Centers (算力中心)
+enum DataCenterSite: String, Codable, CaseIterable, Identifiable {
+    case localLiquidPod = "模块化液冷算力方舱 (2 MW)"
+    case icelandGeothermal = "冰岛地热自然冷源超算中心 (15 MW)"
+    case memphisColossus = "孟菲斯百日速建超级集群 (60 MW)"
+    case middleEastSolarHub = "中东光储主权算力港 (120 MW)"
+    case texasNuclearSMR = "德州小型核电 SMR 算力基地 (300 MW)"
+    case stargateGigawatt = "星际之门 GW 级超级算力工厂 (1000 MW)"
+
+    var id: String { rawValue }
+
+    var addedMW: Double {
+        switch self {
+        case .localLiquidPod: return 2.0
+        case .icelandGeothermal: return 15.0
+        case .memphisColossus: return 60.0
+        case .middleEastSolarHub: return 120.0
+        case .texasNuclearSMR: return 300.0
+        case .stargateGigawatt: return 1_000.0
+        }
+    }
+
+    var buildCostUSD: Double {
+        switch self {
+        case .localLiquidPod: return 1_100_000
+        case .icelandGeothermal: return 7_500_000
+        case .memphisColossus: return 24_000_000
+        case .middleEastSolarHub: return 45_000_000
+        case .texasNuclearSMR: return 95_000_000
+        case .stargateGigawatt: return 260_000_000
+        }
+    }
+
+    var buildMonths: Int {
+        switch self {
+        case .localLiquidPod: return 2
+        case .icelandGeothermal: return 4
+        case .memphisColossus: return 3
+        case .middleEastSolarHub: return 5
+        case .texasNuclearSMR: return 6
+        case .stargateGigawatt: return 8
+        }
+    }
+
+    var perkSummary: String {
+        switch self {
+        case .localLiquidPod: return "+2 MW 电力 · 工期仅 2 个月，快速缓解前期卡位紧张"
+        case .icelandGeothermal: return "+15 MW 电力 · 地热零碳冷却，全局电费 -15%，ESG 声望 +6"
+        case .memphisColossus: return "+60 MW 电力 · 3 个月极限速建，有效算力 +12%（环保监管压力 +10）"
+        case .middleEastSolarHub: return "+120 MW 电力 · 开通中东合规算力通道，绕开高端 GPU 出口禁令！"
+        case .texasNuclearSMR: return "+300 MW 电力 · 核电直供，全局电费再降 20%，彻底告别限电！"
+        case .stargateGigawatt: return "+1000 MW (1 GW) 终极奇观 · 公司估值 +$1.8B，全集群算力 +25%！"
+        }
+    }
+}
+
+struct ActiveHardwareResearch: Codable {
+    let hw: HardwareTechItem
+    var monthsRemaining: Int
+    let totalMonths: Int
+}
+
+struct ActiveDCConstruction: Codable {
+    let site: DataCenterSite
+    var monthsRemaining: Int
+    let totalMonths: Int
+}
+
+// MARK: - Internal Model Vault (Trained under Codename, Named & Launched Later!)
+struct VaultedModel: Codable, Identifiable {
+    let id: UUID
+    let codename: String
+    let domain: ModelDomain
+    let multimodalModules: [MultimodalCapability]
+    let architecture: ModelArchitecture
+    let scale: ParameterScale
+    let eloScore: Int
+    let benchmarks: ModelBenchmarks
+    let postTrainingUsed: PostTrainingStrategy
+    let redTeamPassed: Bool
+    let tokensPerSec: Double
+    let contextWindow: String
+    let completedYear: Int
+    let completedMonth: Int
+}
+
+// MARK: - PR Campaigns, Standalone Press Conferences & Media Interviews
+enum PRCampaignType: String, Codable, CaseIterable, Identifiable {
+    case arenaStealthTest = "神秘马甲上线 Arena 匿名盲测"
+    case mediaBriefing = "全球科技媒体预热吹风会"
+    case counterLaunchBlitz = "狙击竞品发布会 · 全网热搜霸屏"
+
+    var id: String { rawValue }
+
+    var costUSD: Double {
+        switch self {
+        case .arenaStealthTest: return 90_000
+        case .mediaBriefing: return 260_000
+        case .counterLaunchBlitz: return 520_000
+        }
+    }
+
+    var hypeBonus: Double {
+        switch self {
+        case .arenaStealthTest: return 0.35
+        case .mediaBriefing: return 0.55
+        case .counterLaunchBlitz: return 0.85
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .arenaStealthTest: return "$90K · 致敬 gpt2-chatbot 神秘盲测！下一次模型发布热度 +35%，引爆 Reddit/X 猜想"
+        case .mediaBriefing: return "$260K · 下一次发布会热度 +55%、声望 +5、VC 热度 +0.08"
+        case .counterLaunchBlitz: return "$520K · 下一次发布会热度 +85%、声望 +7，并直接压制头部竞品声望"
+        }
+    }
+}
+
+enum PressConferenceTopic: String, Codable, CaseIterable, Identifiable {
+    case vaultTeaser = "展示内部冷库秘密模型 Demo 预告片"
+    case infraFlex = "公布超级算力中心与硬件自研进展"
+    case safetyManifesto = "发布企业级 AI 安全白皮书与治理承诺"
+
+    var id: String { rawValue }
+
+    var costUSD: Double {
+        switch self {
+        case .vaultTeaser: return 220_000
+        case .infraFlex: return 260_000
+        case .safetyManifesto: return 180_000
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .vaultTeaser: return "需冷库中至少存有 1 款模型；大幅拉高下一次发布热度 +45% 与估值预期"
+        case .infraFlex: return "向华尔街与开发者亮肌肉：声望 +6、VC 热度 +0.10，拉升市场信心"
+        case .safetyManifesto: return "主动向监管与企业释出善意：政府监管压力 -16、安全对齐 +8、声望 +5"
+        }
+    }
+}
+
+enum InterviewOutlet: String, Codable, CaseIterable, Identifiable {
+    case lexPodcast = "Lex Fridman 3 小时深度播客"
+    case bloombergWSJ = "Bloomberg / 华尔街日报头版专访"
+    case wiredVerge = "Wired / The Verge 封面人物特写"
+    case latePostCN = "晚点 LatePost / 极客公园深度对话"
+
+    var id: String { rawValue }
+
+    var question: String {
+        switch self {
+        case .lexPodcast: return "“你们是在单纯堆算力，还是在架构和后训练上发现了通往 AGI 的新规律？”"
+        case .bloombergWSJ: return "“全行业都在烧几十亿美元买卡，你们如何向华尔街证明这不是一场巨大的估值泡沫？”"
+        case .wiredVerge: return "“如果你们的新模型导致大规模白领岗位消失甚至出现安全失控，谁来负责？”"
+        case .latePostCN: return "“面对算力封锁与巨头围剿，你们凭什么吸引全球最顶尖的年轻研究员加入？”"
+        }
+    }
+}
+
+enum InterviewStance: String, Codable, CaseIterable, Identifiable {
+    case visionaryHype = "硬核画饼：“通用 AGI 就在眼前，算力就是新石油！”"
+    case humbleEngineering = "务实极客：“用真实代码、跑分和开源生态说话。”"
+    case aggressiveRival = "正面开炮：“某些闭源巨头已经沦为傲慢的守旧派！”"
+
+    var id: String { rawValue }
+
+    var summary: String {
+        switch self {
+        case .visionaryHype: return "VC 热度 +0.12、估值预期看涨，但略微增加监管压力 (+5)"
+        case .humbleEngineering: return "稳健零翻车：声望 +6、GitHub Stars +3500、团队士气 +5"
+        case .aggressiveRival: return "全网流量爆炸（Stars +6500、发布热度 +25%），但可能激怒对手反击"
+        }
+    }
 }

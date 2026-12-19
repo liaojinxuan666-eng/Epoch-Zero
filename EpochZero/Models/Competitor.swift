@@ -14,105 +14,127 @@ struct Competitor: Codable, Identifiable {
     var monthlyGrowthRate: Double
     var isActive: Bool
 
+    func evolvedFlagship(year: Int, month: Int) -> String {
+        let ym = year * 100 + month
+        switch id {
+        case "openai":
+            if ym >= 202706 { return "GPT-7 Horizon" }
+            if ym >= 202612 { return "GPT-6.3 Astra" }
+            if ym >= 202609 { return "GPT-6 Astra" }
+            if ym >= 202508 { return "GPT-5" }
+            if ym >= 202504 { return "OpenAI o3" }
+            if ym >= 202409 { return "OpenAI o1" }
+            if ym >= 202405 { return "GPT-4o" }
+            if ym >= 202303 { return "GPT-4" }
+            if ym >= 202211 { return "ChatGPT (GPT-3.5)" }
+            if ym >= 202006 { return "GPT-3 175B" }
+            if ym >= 201902 { return "GPT-2" }
+            if ym >= 201806 { return "GPT-1" }
+            return "OpenAI Gym / Early RL"
+
+        case "google":
+            if ym >= 202706 { return "Gemini 5 Ultra" }
+            if ym >= 202610 { return "Gemini 4 Carbon" }
+            if ym >= 202602 { return "Gemini 3.1 Pro" }
+            if ym >= 202503 { return "Gemini 2.5 Pro" }
+            if ym >= 202402 { return "Gemini 1.5 Pro" }
+            if ym >= 202312 { return "Gemini 1.0 Ultra" }
+            if ym >= 202204 { return "PaLM 540B" }
+            if ym >= 201810 { return "BERT / Transformer" }
+            return "GNMT / AlphaGo"
+
+        case "meta":
+            if ym >= 202706 { return "Muse Titan" }
+            if ym >= 202611 { return "Meta Muse Ember" }
+            if ym >= 202604 { return "Meta Muse Spark" }
+            if ym >= 202504 { return "Llama 4 Maverick" }
+            if ym >= 202407 { return "Llama 3.1 405B" }
+            if ym >= 202307 { return "Llama 2 70B" }
+            if ym >= 202302 { return "LLaMA 65B" }
+            if ym >= 201907 { return "RoBERTa / Fairseq" }
+            return "fastText / PyTorch"
+
+        case "anthropic":
+            if ym >= 202706 { return "Claude 6 Opus" }
+            if ym >= 202611 { return "Claude Fable 5.2" }
+            if ym >= 202606 { return "Claude Fable 5" }
+            if ym >= 202505 { return "Claude Opus 4" }
+            if ym >= 202406 { return "Claude 3.5 Sonnet" }
+            if ym >= 202403 { return "Claude 3 Opus" }
+            if ym >= 202307 { return "Claude 2" }
+            return "Claude 1 / Constitutional AI"
+
+        case "mistral":
+            if ym >= 202701 { return "Mistral Large 4" }
+            if ym >= 202512 { return "Mistral Large 3" }
+            if ym >= 202407 { return "Mistral Large 2" }
+            if ym >= 202312 { return "Mixtral 8x7B" }
+            return "Mistral 7B"
+
+        case "xai":
+            if ym >= 202703 { return "Grok 5 Colossus" }
+            if ym >= 202607 { return "Grok 4.5" }
+            if ym >= 202502 { return "Grok 3" }
+            if ym >= 202408 { return "Grok 2" }
+            return "Grok-1"
+
+        case "deepseek":
+            if ym >= 202705 { return "DeepSeek-R2 / V5" }
+            if ym >= 202612 { return "DeepSeek-V4.1-Flash" }
+            if ym >= 202604 { return "DeepSeek-V4" }
+            if ym >= 202501 { return "DeepSeek-R1" }
+            if ym >= 202412 { return "DeepSeek-V3" }
+            if ym >= 202405 { return "DeepSeek-V2 MoE" }
+            return "DeepSeek LLM"
+
+        default:
+            return flagshipModel
+        }
+    }
+
     static func initialRoster() -> [Competitor] {
         [
             Competitor(
-                id: "openai",
-                name: "OpenAI",
-                hq: "旧金山",
-                entryYear: 2017,
-                entryMonth: 1,
-                prefersOpenSource: false,
-                flagshipModel: "OpenAI Gym / Early RL",
-                arenaElo: 840,
-                valuationBillions: 0.15,
-                reputation: 45,
-                monthlyGrowthRate: 4.5,
-                isActive: true
+                id: "openai", name: "OpenAI", hq: "旧金山",
+                entryYear: 2017, entryMonth: 1, prefersOpenSource: false,
+                flagshipModel: "OpenAI Gym / Early RL", arenaElo: 845,
+                valuationBillions: 0.15, reputation: 48, monthlyGrowthRate: 5.8, isActive: true
             ),
             Competitor(
-                id: "google",
-                name: "Google DeepMind",
-                hq: "山景城 / 伦敦",
-                entryYear: 2017,
-                entryMonth: 1,
-                prefersOpenSource: false,
-                flagshipModel: "GNMT / AlphaGo",
-                arenaElo: 885,
-                valuationBillions: 12.0,
-                reputation: 78,
-                monthlyGrowthRate: 4.0,
-                isActive: true
+                id: "google", name: "Google DeepMind", hq: "山景城 / 伦敦",
+                entryYear: 2017, entryMonth: 1, prefersOpenSource: false,
+                flagshipModel: "GNMT / AlphaGo", arenaElo: 890,
+                valuationBillions: 12.0, reputation: 80, monthlyGrowthRate: 5.2, isActive: true
             ),
             Competitor(
-                id: "meta",
-                name: "Meta AI (FAIR)",
-                hq: "门洛帕克",
-                entryYear: 2017,
-                entryMonth: 1,
-                prefersOpenSource: true,
-                flagshipModel: "fastText / PyTorch",
-                arenaElo: 830,
-                valuationBillions: 5.0,
-                reputation: 60,
-                monthlyGrowthRate: 3.6,
-                isActive: true
+                id: "meta", name: "Meta AI (FAIR)", hq: "门洛帕克",
+                entryYear: 2017, entryMonth: 1, prefersOpenSource: true,
+                flagshipModel: "fastText / PyTorch", arenaElo: 835,
+                valuationBillions: 5.0, reputation: 62, monthlyGrowthRate: 4.8, isActive: true
             ),
             Competitor(
-                id: "anthropic",
-                name: "Anthropic",
-                hq: "旧金山",
-                entryYear: 2021,
-                entryMonth: 1,
-                prefersOpenSource: false,
-                flagshipModel: "Claude Alpha",
-                arenaElo: 1030,
-                valuationBillions: 0.5,
-                reputation: 50,
-                monthlyGrowthRate: 5.2,
-                isActive: false
+                id: "anthropic", name: "Anthropic", hq: "旧金山",
+                entryYear: 2021, entryMonth: 1, prefersOpenSource: false,
+                flagshipModel: "Claude 1 / Constitutional AI", arenaElo: 1050,
+                valuationBillions: 0.5, reputation: 54, monthlyGrowthRate: 6.4, isActive: false
             ),
             Competitor(
-                id: "mistral",
-                name: "Mistral AI",
-                hq: "巴黎",
-                entryYear: 2023,
-                entryMonth: 5,
-                prefersOpenSource: true,
-                flagshipModel: "Mistral 7B",
-                arenaElo: 1120,
-                valuationBillions: 0.3,
-                reputation: 45,
-                monthlyGrowthRate: 4.6,
-                isActive: false
+                id: "mistral", name: "Mistral AI", hq: "巴黎",
+                entryYear: 2023, entryMonth: 5, prefersOpenSource: true,
+                flagshipModel: "Mistral 7B", arenaElo: 1140,
+                valuationBillions: 0.3, reputation: 48, monthlyGrowthRate: 5.4, isActive: false
             ),
             Competitor(
-                id: "xai",
-                name: "xAI",
-                hq: "旧金山 / 孟菲斯",
-                entryYear: 2023,
-                entryMonth: 7,
-                prefersOpenSource: false,
-                flagshipModel: "Grok-1",
-                arenaElo: 1135,
-                valuationBillions: 1.5,
-                reputation: 55,
-                monthlyGrowthRate: 5.5,
-                isActive: false
+                id: "xai", name: "xAI", hq: "旧金山 / 孟菲斯",
+                entryYear: 2023, entryMonth: 7, prefersOpenSource: false,
+                flagshipModel: "Grok-1", arenaElo: 1155,
+                valuationBillions: 1.5, reputation: 56, monthlyGrowthRate: 6.5, isActive: false
             ),
             Competitor(
-                id: "deepseek",
-                name: "DeepSeek",
-                hq: "杭州",
-                entryYear: 2023,
-                entryMonth: 11,
-                prefersOpenSource: true,
-                flagshipModel: "DeepSeek LLM",
-                arenaElo: 1145,
-                valuationBillions: 0.8,
-                reputation: 48,
-                monthlyGrowthRate: 6.0,
-                isActive: false
+                id: "deepseek", name: "DeepSeek", hq: "杭州",
+                entryYear: 2023, entryMonth: 11, prefersOpenSource: true,
+                flagshipModel: "DeepSeek LLM", arenaElo: 1165,
+                valuationBillions: 0.8, reputation: 52, monthlyGrowthRate: 7.0, isActive: false
             )
         ]
     }

@@ -14,7 +14,6 @@ struct ContentView: View {
                 mainGameShell
             }
 
-            // Toast notification banner
             if let toast = engine.toastMessage {
                 VStack {
                     Text(toast)
@@ -40,11 +39,14 @@ struct ContentView: View {
                 .environmentObject(engine)
                 .interactiveDismissDisabled(event.choices != nil && !(event.choices?.isEmpty ?? true))
         }
+        .sheet(isPresented: $engine.showPipelineSheet) {
+            PipelineStageSheet()
+                .environmentObject(engine)
+        }
         .sheet(isPresented: $engine.showReleaseSheet) {
-            if let job = engine.state.pendingReleaseJob {
-                ReleaseModelSheet(job: job)
+            if let vaulted = engine.activeReleaseVaultModel {
+                ReleaseModelSheet(vaulted: vaulted)
                     .environmentObject(engine)
-                    .interactiveDismissDisabled(true)
             }
         }
     }
@@ -62,21 +64,27 @@ struct ContentView: View {
 
                 ResearchLabView()
                     .tabItem {
-                        Label("研发", systemImage: "cpu")
+                        Label("训练", systemImage: "cpu")
                     }
                     .tag(1)
 
-                MarketEcosystemView()
+                RDCenterView()
                     .tabItem {
-                        Label("榜单", systemImage: "trophy")
+                        Label("研发中心", systemImage: "atom")
                     }
                     .tag(2)
+
+                MarketEcosystemView()
+                    .tabItem {
+                        Label("榜单", systemImage: "chart.bar.xaxis")
+                    }
+                    .tag(3)
 
                 CompanyHubView()
                     .tabItem {
                         Label("公司", systemImage: "building.2")
                     }
-                    .tag(3)
+                    .tag(4)
             }
             .tint(TerminalTheme.accentCyan)
         }
@@ -93,7 +101,7 @@ struct ContentView: View {
                 engine.save()
             }
         } message: {
-            Text("\(engine.state.companyName) 以 \(engine.state.bestPlayerElo) Arena 评分与 \(Formatters.currency(engine.state.valuation)) 估值登顶全球 AI 巅峰！")
+            Text("\(engine.state.companyName) 以 \(engine.state.bestPlayerElo) Arena 实战评分与 \(Formatters.currency(engine.state.valuation)) 估值登顶全球 AI 巅峰！")
         }
     }
 
@@ -105,8 +113,11 @@ struct ContentView: View {
                         .font(.system(size: 16, weight: .bold, design: .monospaced))
                         .foregroundColor(.white)
                     TagPill(text: engine.state.hq.shortName, color: TerminalTheme.accentCyan)
-                    if engine.state.chipBanActive {
+                    if engine.state.chipBanActive && engine.state.hq.affectedByUSChipBan {
                         TagPill(text: "禁令", color: TerminalTheme.accentRed)
+                    }
+                    if engine.state.apiSuspensionMonths > 0 {
+                        TagPill(text: "停服", color: TerminalTheme.accentRed)
                     }
                 }
                 Text("\(engine.state.companyName) · 估值 \(Formatters.currency(engine.state.valuation))")
