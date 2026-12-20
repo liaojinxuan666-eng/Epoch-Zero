@@ -9,6 +9,8 @@ struct CompanyHubView: View {
     @State private var showLegendSheet = false
     @State private var showReportSheet = false
     @State private var showCommercialSheet = false
+    @State private var showEmpireSheet = false
+    @State private var empireTab: Int = 0
     @State private var showResetConfirm = false
 
     var body: some View {
@@ -53,6 +55,10 @@ struct CompanyHubView: View {
             CommercialHubSheet()
                 .environmentObject(engine)
         }
+        .sheet(isPresented: $showEmpireSheet) {
+            EmpireMASheet(initialTab: empireTab)
+                .environmentObject(engine)
+        }
         .alert("确认重开新档？", isPresented: $showResetConfirm) {
             Button("取消", role: .cancel) {}
             Button("重开", role: .destructive) {
@@ -93,6 +99,8 @@ struct CompanyHubView: View {
                 HStack {
                     statColumn(label: "创始人持股", value: "\(Int(engine.state.founderEquity * 100))%", color: TerminalTheme.accentAmber)
                     Spacer()
+                    statColumn(label: "ESOP 期权池", value: String(format: "%.1f%%", engine.state.esopPoolPct * 100), color: engine.state.esopPoolPct >= 0.08 ? TerminalTheme.accentGreen : (engine.state.esopPoolPct < 0.03 ? TerminalTheme.accentRed : TerminalTheme.accentAmber))
+                    Spacer()
                     statColumn(label: "团队士气", value: "\(Int(engine.state.teamMorale))%", color: engine.state.teamMorale >= 55 ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
                     Spacer()
                     statColumn(label: "组织效率", value: "\(Int(engine.state.orgEfficiency * 100))%", color: engine.state.orgEfficiency >= 0.80 ? TerminalTheme.accentCyan : TerminalTheme.accentAmber)
@@ -115,6 +123,7 @@ struct CompanyHubView: View {
     private var executiveActionsCard: some View {
         let pnl = engine.state.financialBreakdown
         let inqCount = engine.state.pendingClientInquiries.count
+        let hasCrisis = engine.state.activeInvestigation != nil
         return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text("高管决策中心")
@@ -125,6 +134,34 @@ struct CompanyHubView: View {
                     Text("⚠️ 你已被顶级 VC 投资圈拉黑，剩余 \(engine.state.vcBlacklistMonths) 个月无法推进机构融资")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(TerminalTheme.accentRed)
+                }
+
+                Button {
+                    Haptics.light()
+                    empireTab = hasCrisis ? 1 : 0
+                    showEmpireSheet = true
+                } label: {
+                    HStack {
+                        Image(systemName: hasCrisis ? "exclamationmark.shield.fill" : "crown.fill")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(hasCrisis
+                                 ? "伦理安全危机立案！立即前往处置"
+                                 : "战略并购 M&A · 伦理治理 · 股权期权池")
+                                .font(.system(size: 13, weight: .bold))
+                            Text(hasCrisis
+                                 ? "限期剩 \(engine.state.activeInvestigation?.monthsRemaining ?? 0) 个月 · 逾期将遭天价罚单与停服"
+                                 : "并购竞品/独角兽 · ESOP \(String(format: "%.1f%%", engine.state.esopPoolPct * 100)) · 已并购 \(engine.state.acquiredStartupIds.count + engine.state.acquiredCompetitorIds.count) 家")
+                                .font(.system(size: 10))
+                                .opacity(0.88)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                    .foregroundColor(hasCrisis ? .white : .black)
+                    .padding(12)
+                    .background(hasCrisis ? TerminalTheme.accentRed : TerminalTheme.accentPurple)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
 
                 Button {
@@ -431,6 +468,8 @@ struct CompanyHubView: View {
     private var teamCard: some View {
         let boostCost = engine.moraleBoostCost
         let canBoost = engine.state.moraleBoostCooldownMonths == 0 && engine.state.cash >= boostCost
+        let refCost = engine.employeeReferralCost
+        let canRefer = engine.state.referralCooldownMonths == 0 && engine.state.teamMorale >= 45 && engine.state.cash >= refCost
         return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -468,6 +507,28 @@ struct CompanyHubView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 9))
                 }
                 .disabled(!canBoost)
+
+                Button {
+                    Haptics.success()
+                    engine.runEmployeeReferralDrive()
+                } label: {
+                    HStack {
+                        Image(systemName: "person.2.fill")
+                        Text(engine.state.referralCooldownMonths > 0
+                             ? "全员内推冷却中（剩 \(engine.state.referralCooldownMonths) 月）"
+                             : (engine.state.teamMorale < 45 ? "全员内推（需团队士气 ≥ 45%）" : "全员内推悬赏（跳过配额直招 2–5 人）"))
+                            .font(.system(size: 12, weight: .bold))
+                        Spacer()
+                        Text(Formatters.currency(refCost))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    }
+                    .foregroundColor(canRefer ? .black : TerminalTheme.textSecondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(canRefer ? TerminalTheme.accentCyan : TerminalTheme.surfaceElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+                .disabled(!canRefer)
 
                 ForEach(StaffRole.allCases) { role in
                     let count: Int = {

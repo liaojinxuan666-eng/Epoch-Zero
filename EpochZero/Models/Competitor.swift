@@ -13,6 +13,11 @@ struct Competitor: Codable, Identifiable {
     var reputation: Double
     var monthlyGrowthRate: Double
     var isActive: Bool
+    var isAcquired: Bool? = nil
+
+    var acquired: Bool {
+        isAcquired ?? false
+    }
 
     func evolvedFlagship(year: Int, month: Int) -> String {
         let ym = year * 100 + month

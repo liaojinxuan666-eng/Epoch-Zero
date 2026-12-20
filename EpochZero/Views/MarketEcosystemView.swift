@@ -9,6 +9,7 @@ struct MarketEcosystemView: View {
     @State private var composeStyleIndex: Int = 0
     @State private var composeText: String = ""
     @State private var modelToRetire: ReleasedModel? = nil
+    @State private var showMASheet: Bool = false
 
     var body: some View {
         ScrollView {
@@ -35,6 +36,10 @@ struct MarketEcosystemView: View {
             .padding(14)
         }
         .background(TerminalTheme.background)
+        .sheet(isPresented: $showMASheet) {
+            EmpireMASheet(initialTab: 0)
+                .environmentObject(engine)
+        }
         .alert("确认下线该模型？", isPresented: Binding(
             get: { modelToRetire != nil },
             set: { if !$0 { modelToRetire = nil } }
@@ -512,35 +517,67 @@ struct MarketEcosystemView: View {
     }
 
     private var competitorIntelCard: some View {
-        GlassCard {
+        let activeRivals = engine.state.competitors.filter { $0.isActive && !$0.acquired }
+        let acquiredRivals = engine.state.competitors.filter { $0.acquired }
+
+        return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("全球竞品情报与定向挖角")
+                    Text("全球竞品情报 · 挖角与并购")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(.white)
                     Spacer()
                     if engine.state.openAICrisisWindowMonths > 0 {
                         TagPill(text: "OpenAI 宫斗窗口!", color: TerminalTheme.accentRed)
+                    } else {
+                        Button {
+                            Haptics.light()
+                            showMASheet = true
+                        } label: {
+                            TagPill(text: "M&A 收购中心 ›", color: TerminalTheme.accentPurple)
+                        }
                     }
                 }
 
-                ForEach(engine.state.competitors.filter { $0.isActive }) { comp in
+                if !acquiredRivals.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(acquiredRivals) { comp in
+                                TagPill(text: "✓ 已并购 \(comp.name)", color: TerminalTheme.accentGreen)
+                            }
+                        }
+                    }
+                }
+
+                ForEach(activeRivals) { comp in
                     let est = engine.poachEstimate(for: comp)
                     let isCrisisTarget = comp.id == "openai" && engine.state.openAICrisisWindowMonths > 0
                     let canAfford = engine.state.cash >= est.fee
-                    HStack {
+                    HStack(spacing: 6) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(comp.name)
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundColor(.white)
-                                TagPill(text: "成功率 \(Int((est.chance * 100).rounded()))%", color: est.chance >= 0.45 ? TerminalTheme.accentGreen : TerminalTheme.accentAmber)
+                                TagPill(text: "挖角 \(Int((est.chance * 100).rounded()))%", color: est.chance >= 0.45 ? TerminalTheme.accentGreen : TerminalTheme.accentAmber)
                             }
                             Text("\(comp.flagshipModel) · 估值 $\(String(format: "%.1f", comp.valuationBillions))B")
                                 .font(.system(size: 11))
                                 .foregroundColor(TerminalTheme.textSecondary)
                         }
                         Spacer()
+                        Button {
+                            Haptics.light()
+                            showMASheet = true
+                        } label: {
+                            Text("收购")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 9)
+                                .background(TerminalTheme.accentPurple.opacity(0.85))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
                         Button {
                             Haptics.medium()
                             engine.poachStarScientist(from: comp)
@@ -552,7 +589,7 @@ struct MarketEcosystemView: View {
                                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                             }
                             .foregroundColor(canAfford ? .black : TerminalTheme.textSecondary)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 9)
                             .padding(.vertical, 6)
                             .background(canAfford ? (isCrisisTarget ? TerminalTheme.accentRed : TerminalTheme.accentAmber) : TerminalTheme.surfaceElevated)
                             .clipShape(RoundedRectangle(cornerRadius: 8))

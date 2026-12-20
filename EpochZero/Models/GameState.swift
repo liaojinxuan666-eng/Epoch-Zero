@@ -157,6 +157,17 @@ struct GameState: Codable {
     var totalB2BDealsSigned: Int = 0
     var emergencyScaleOutMonths: Int = 0
 
+    // Empire Realism: M&A Acquisitions, Safety Investigations, ESOP Option Pool & Referrals
+    var esopPoolPct: Double = 0.10
+    var referralCooldownMonths: Int = 0
+    var totalReferralsHired: Int = 0
+    var totalESOPExpansions: Int = 0
+    var acquiredStartupIds: [String] = []
+    var acquiredCompetitorIds: [String] = []
+    var activeInvestigation: SafetyInvestigation? = nil
+    var resolvedInvestigationsCount: Int = 0
+    var transparencyAuditCooldownMonths: Int = 0
+
     // Competitors & World
     var competitors: [Competitor] = Competitor.initialRoster()
     var newsFeed: [NewsFeedItem] = []
@@ -276,6 +287,15 @@ struct GameState: Codable {
         activeClientContracts = try c.decodeIfPresent([ActiveClientContract].self, forKey: .activeClientContracts) ?? []
         totalB2BDealsSigned = try c.decodeIfPresent(Int.self, forKey: .totalB2BDealsSigned) ?? 0
         emergencyScaleOutMonths = try c.decodeIfPresent(Int.self, forKey: .emergencyScaleOutMonths) ?? 0
+        esopPoolPct = try c.decodeIfPresent(Double.self, forKey: .esopPoolPct) ?? 0.10
+        referralCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .referralCooldownMonths) ?? 0
+        totalReferralsHired = try c.decodeIfPresent(Int.self, forKey: .totalReferralsHired) ?? 0
+        totalESOPExpansions = try c.decodeIfPresent(Int.self, forKey: .totalESOPExpansions) ?? 0
+        acquiredStartupIds = try c.decodeIfPresent([String].self, forKey: .acquiredStartupIds) ?? []
+        acquiredCompetitorIds = try c.decodeIfPresent([String].self, forKey: .acquiredCompetitorIds) ?? []
+        activeInvestigation = try c.decodeIfPresent(SafetyInvestigation.self, forKey: .activeInvestigation)
+        resolvedInvestigationsCount = try c.decodeIfPresent(Int.self, forKey: .resolvedInvestigationsCount) ?? 0
+        transparencyAuditCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .transparencyAuditCooldownMonths) ?? 0
         competitors = try c.decodeIfPresent([Competitor].self, forKey: .competitors) ?? d.competitors
         newsFeed = try c.decodeIfPresent([NewsFeedItem].self, forKey: .newsFeed) ?? d.newsFeed
         triggeredEventIds = try c.decodeIfPresent([String].self, forKey: .triggeredEventIds) ?? d.triggeredEventIds
@@ -367,7 +387,8 @@ struct GameState: Codable {
         if unlockedTechs.contains(.prefixCaching) { mult *= 0.82 }
         if unlockedTechs.contains(.w4a4Quant) { mult *= 0.75 }
         if unlockedHardwareTechs.contains(.hbm4Controller) { mult *= 0.85 }
-        return max(0.22, mult)
+        if acquiredStartupIds.contains("acq_compiler_team") { mult *= 0.85 }
+        return max(0.20, mult)
     }
 
     var effectiveComputePerMonth: Double {
@@ -377,6 +398,7 @@ struct GameState: Codable {
         let asicBonus = hasCustomASIC ? 1.45 : 1.0
         let flashBonus = unlockedTechs.contains(.flashAttention) ? 1.18 : 1.0
         let fp4Bonus = (unlockedTechs.contains(.fp4Kernels) ? 1.20 : 1.0) * (unlockedTechs.contains(.ptxCustomKernels) ? 1.12 : 1.0)
+        let clusterAcqBonus = acquiredStartupIds.contains("acq_cluster_os") ? 1.18 : 1.0
         var hwMult = 1.0
         if unlockedHardwareTechs.contains(.opticalInterconnect) { hwMult *= 1.18 }
         if unlockedHardwareTechs.contains(.cpoSiliconPhotonics) { hwMult *= 1.22 }
@@ -384,7 +406,7 @@ struct GameState: Codable {
         if unlockedHardwareTechs.contains(.waferScaleEngine) { hwMult *= 1.35 }
         if builtDataCenters.contains(.memphisColossus) { hwMult *= 1.12 }
         if builtDataCenters.contains(.stargateGigawatt) { hwMult *= 1.25 }
-        return base * infraBonus * talentBonus * asicBonus * flashBonus * fp4Bonus * hwMult * legendComputeBonus * orgEfficiency
+        return base * infraBonus * talentBonus * asicBonus * flashBonus * fp4Bonus * clusterAcqBonus * hwMult * legendComputeBonus * orgEfficiency
     }
 
     var inferenceUserCapacityK: Double {
@@ -418,6 +440,7 @@ struct GameState: Codable {
         if unlockedHardwareTechs.contains(.immersionCooling) { powerDiscount *= 0.72 }
         if builtDataCenters.contains(.icelandGeothermal) { powerDiscount *= 0.85 }
         if builtDataCenters.contains(.texasNuclearSMR) { powerDiscount *= 0.80 }
+        if acquiredStartupIds.contains("acq_power_dev") { powerDiscount *= 0.88 }
         return powerDiscount
     }
 
@@ -499,6 +522,13 @@ struct GameState: Codable {
         }
     }
 
+    var capTableBreakdown: (founderPct: Double, esopPct: Double, investorPct: Double) {
+        let esop = min(0.25, max(0.0, esopPoolPct))
+        let founder = min(max(0.05, founderEquity), max(0.05, 1.0 - esop))
+        let investor = max(0.0, 1.0 - founder - esop)
+        return (founder, esop, investor)
+    }
+
     var monthlyInferenceExpense: Double {
         let modelsCost = releasedModels.reduce(0.0) { $0 + monthlyInferenceCost(for: $1) }
         let b2bServingCost = totalB2BComputeLoadK * 140.0 * inferenceCostMultiplier * computeCostDiscountMultiplier
@@ -529,7 +559,8 @@ struct GameState: Codable {
         let bestEloRatio = max(0.35, min(1.8, Double(max(0, bestPlayerElo - 850)) / 500.0))
         var mult = bestEloRatio * orgEfficiency
         if prod == .codingAgentIDE {
-            mult *= (1.0 + Double(harnessLevel) * 0.14 + (unlockedTechs.contains(.mcpSandbox) ? 0.22 : 0.0))
+            let codeAcqBonus = acquiredStartupIds.contains("acq_code_ide") ? 0.25 : 0.0
+            mult *= (1.0 + Double(harnessLevel) * 0.14 + (unlockedTechs.contains(.mcpSandbox) ? 0.22 : 0.0) + codeAcqBonus)
         } else if prod == .enterpriseSovereign {
             mult *= (0.6 + safetyAlignment / 100.0)
         }
@@ -542,7 +573,7 @@ struct GameState: Codable {
         let subRev = subscription.lastMonthlySubRevenue
         let b2bRev = monthlyB2BLicensingRevenue
         let prodRev = launchedProducts.reduce(0.0) { $0 + estimatedProductMonthlyRevenue($1) }
-        let hwRev = unlockedHardwareTechs.contains(.edgeNPUSoC) ? 520_000.0 : 0.0
+        let hwRev = (unlockedHardwareTechs.contains(.edgeNPUSoC) ? 520_000.0 : 0.0) + (acquiredStartupIds.contains("acq_robot_hardware") ? 450_000.0 : 0.0)
         return MonthlyFinancialBreakdown(
             modelAPIRevenue: apiRev,
             modelOpenRevenue: openRev,

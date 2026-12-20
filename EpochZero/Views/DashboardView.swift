@@ -4,6 +4,8 @@ struct DashboardView: View {
     @EnvironmentObject var engine: GameEngine
     @State private var showReportSheet = false
     @State private var showCommercialSheet = false
+    @State private var showEmpireSheet = false
+    @State private var empireSheetTab: Int = 0
     @State private var newsFilter: Int = 0
     @State private var showAllNews: Bool = false
     @State private var tradeSizeUSD: Double = 250_000
@@ -39,11 +41,72 @@ struct DashboardView: View {
             CommercialHubSheet()
                 .environmentObject(engine)
         }
+        .sheet(isPresented: $showEmpireSheet) {
+            EmpireMASheet(initialTab: empireSheetTab)
+                .environmentObject(engine)
+        }
     }
 
     // MARK: - Actionable Urgent Alerts Banner
     @ViewBuilder
     private var urgentAlertsSection: some View {
+        if let inv = engine.state.activeInvestigation {
+            Button {
+                Haptics.warning()
+                empireSheetTab = 1
+                showEmpireSheet = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.shield.fill")
+                        .foregroundColor(.white)
+                        .font(.system(size: 16))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("伦理安全危机调查（限期剩 \(inv.monthsRemaining) 月）：\(inv.kind.rawValue)")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Text("\(inv.authority) · 点击立即选择审计 / 补丁 / 公关应对")
+                            .font(.system(size: 10))
+                            .foregroundColor(.white.opacity(0.9))
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundColor(.white)
+                }
+                .padding(12)
+                .background(TerminalTheme.accentRed)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
+
+        if engine.state.esopPoolPct < 0.03 {
+            Button {
+                Haptics.light()
+                empireSheetTab = 2
+                showEmpireSheet = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chart.pie.fill")
+                        .foregroundColor(.black)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("ESOP 员工期权池告急（仅剩 \(String(format: "%.1f%%", engine.state.esopPoolPct * 100))）！")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.black)
+                        Text("招聘成本已飙升 +25% 且士气持续下滑 · 点击扩容期权池")
+                            .font(.system(size: 10))
+                            .foregroundColor(.black.opacity(0.8))
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundColor(.black)
+                }
+                .padding(12)
+                .background(TerminalTheme.accentAmber)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
+
         if let firstInquiry = engine.state.pendingClientInquiries.first {
             Button {
                 Haptics.light()
@@ -525,7 +588,7 @@ struct DashboardView: View {
             switch newsFilter {
             case 1: return item.isBreaking
             case 2:
-                return ["商业邀约", "重磅签约", "溢价签下", "大单续约", "订阅价格战", "客户解约", "融资交割", "新品发布", "登顶榜首", "全球发布会"].contains(item.tag)
+                return ["商业邀约", "重磅签约", "溢价签下", "大单续约", "订阅价格战", "客户解约", "融资交割", "新品发布", "登顶榜首", "全球发布会", "世纪并购", "生态并购", "伦理调查", "伦理重罚", "危机化解", "期权激励"].contains(item.tag)
             case 3:
                 return !item.isBreaking
             default:

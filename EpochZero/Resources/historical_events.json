@@ -59,6 +59,41 @@
     ]
   },
   {
+    "id": "evt_2017_08_dota2_bot",
+    "year": 2017,
+    "month": 8,
+    "headline": "OpenAI Five 1v1 击败 Dota 2 职业传奇 Dendi，震撼 TI7 国际邀请赛！",
+    "source": "The International 7 / OpenAI",
+    "summary": "无需人类录像教学，仅靠自我博弈强化学习两周便在复杂实时策略游戏中战胜人类顶级职业选手，证明大规模 RL 潜力惊人。",
+    "impactNote": "强化学习与大规模自我博弈进入科技圈视野，VC 关注度小幅提升。",
+    "vcHypeDelta": 0.06,
+    "competitorBoosts": {
+      "openai": 16
+    },
+    "choices": [
+      {
+        "id": "study_selfplay_rl",
+        "title": "投入 $90K 复现大规模自我博弈强化学习实验",
+        "subtitle": "提前积累 RL 后训练工程经验（声望 +5，Stars +1800）",
+        "cashDelta": -90000,
+        "reputationDelta": 5,
+        "starsDelta": 1800,
+        "researchersDelta": 0,
+        "hypeBonus": 0.03
+      },
+      {
+        "id": "focus_nlp_core",
+        "title": "保持定力，继续把算力全压在语言模型基座上",
+        "subtitle": "省下现金，稳扎稳打推进主线研发",
+        "cashDelta": 0,
+        "reputationDelta": 1,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.0
+      }
+    ]
+  },
+  {
     "id": "evt_2017_10_alphagozero",
     "year": 2017,
     "month": 10,
@@ -87,6 +122,38 @@
       "google": 18
     },
     "choices": null
+  },
+  {
+    "id": "evt_2018_03_gdpr_privacy",
+    "year": 2018,
+    "month": 3,
+    "headline": "全球数据隐私风暴：欧盟 GDPR 正式生效在即，数据合规红线拉响！",
+    "source": "欧盟委员会 / 硅谷法务快讯",
+    "summary": "随着社交平台数据滥用丑闻发酵，欧盟史上最严数据保护法案倒计时落地，AI 公司野蛮爬虫训练的时代首次遭遇合规审视。",
+    "impactNote": "提前布局数据清洗与隐私合规可显著降低后续监管风险。",
+    "vcHypeDelta": -0.04,
+    "choices": [
+      {
+        "id": "adopt_privacy_pipeline",
+        "title": "投入 $140K 建设自动化 PII 脱敏与合规数据管线",
+        "subtitle": "安全对齐 +8、监管压力 -8、赢得欧洲企业信任（声望 +4）",
+        "cashDelta": -140000,
+        "reputationDelta": 4,
+        "starsDelta": 500,
+        "researchersDelta": 0,
+        "hypeBonus": 0.0
+      },
+      {
+        "id": "ignore_gdpr_early",
+        "title": "初创公司先活下来再谈合规，继续高速迭代",
+        "subtitle": "不花一分钱，但埋下安全隐患（监管压力 +6）",
+        "cashDelta": 0,
+        "reputationDelta": -2,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.0
+      }
+    ]
   },
   {
     "id": "evt_2018_06_gpt1",
@@ -142,6 +209,39 @@
     }
   },
   {
+    "id": "evt_2019_05_entity_list",
+    "year": 2019,
+    "month": 5,
+    "headline": "地缘科技博弈升级：全球半导体供应链首次敲响自主可控警钟！",
+    "source": "华尔街日报 / 半导体观察",
+    "summary": "美国将多家头部科技企业纳入出口管制实体清单，芯片代工、EDA 工具与算力卡供应链的长期风险首次摆上桌面。",
+    "impactNote": "提醒所有 AI 创始人：长期必须布局多元化算力与底层推理优化。",
+    "vcHypeDelta": -0.03,
+    "gpuPriceMultiplier": 1.08,
+    "choices": [
+      {
+        "id": "diversify_kernels",
+        "title": "拨款 $160K 推动训练框架跨芯片后端解耦",
+        "subtitle": "增强抗风险能力，社区极客好评（声望 +4，Stars +1600）",
+        "cashDelta": -160000,
+        "reputationDelta": 4,
+        "starsDelta": 1600,
+        "researchersDelta": 0,
+        "hypeBonus": 0.02
+      },
+      {
+        "id": "double_down_cuda",
+        "title": "全面绑定 CUDA 生态追求极致当下效率",
+        "subtitle": "保留全部现金，短期开发速度最快",
+        "cashDelta": 0,
+        "reputationDelta": 0,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.0
+      }
+    ]
+  },
+  {
     "id": "evt_2019_07_msft_openai",
     "year": 2019,
     "month": 7,
@@ -167,6 +267,42 @@
     "competitorBoosts": {
       "google": 32
     }
+  },
+  {
+    "id": "evt_2020_02_scaling_laws",
+    "year": 2020,
+    "month": 2,
+    "headline": "OpenAI 发表《神经语言模型 Scaling Laws》：算力即智力幂律公式揭晓！",
+    "source": "arXiv / Kaplan et al.",
+    "summary": "论文首次用极其平滑的幂律曲线证明：只要持续扩大算力、数据与参数规模，模型 Loss 就会沿着可预测直线持续下降！",
+    "impactNote": "全行业正式迈入“大力出奇迹”的百亿/千亿参数军备竞赛！",
+    "vcHypeDelta": 0.12,
+    "competitorBoosts": {
+      "openai": 24,
+      "google": 14
+    },
+    "choices": [
+      {
+        "id": "embrace_scaling_law",
+        "title": "立刻召开全员战略会，全面转向 Scaling Law 大集群路线！",
+        "subtitle": "团队士气大振 +6，VC 热度 +0.08，声望 +5",
+        "cashDelta": -120000,
+        "reputationDelta": 5,
+        "starsDelta": 1500,
+        "researchersDelta": 0,
+        "hypeBonus": 0.08
+      },
+      {
+        "id": "bet_small_efficiency",
+        "title": "反其道行之：发表论文押注小模型算法效率",
+        "subtitle": "零现金支出，学术极客圈点赞（Stars +2200）",
+        "cashDelta": 0,
+        "reputationDelta": 3,
+        "starsDelta": 2200,
+        "researchersDelta": 0,
+        "hypeBonus": 0.02
+      }
+    ]
   },
   {
     "id": "evt_2020_05_a100",
@@ -212,6 +348,41 @@
         "starsDelta": 6000,
         "researchersDelta": 0,
         "hypeBonus": 0.05
+      }
+    ]
+  },
+  {
+    "id": "evt_2020_09_gpt3_exclusive",
+    "year": 2020,
+    "month": 9,
+    "headline": "微软拿下 GPT-3 底层代码独家授权，“Open”AI 彻底迈向闭源商业化！",
+    "source": "TechCrunch / Hacker News",
+    "summary": "微软与 OpenAI 的排他协议震惊开源社区，埃隆·马斯克公开嘲讽其背离初衷，全球开发者开始呼吁真正的开源大模型替代品。",
+    "impactNote": "开源与闭源两条商业化路线的世纪分叉正式拉开帷幕。",
+    "vcHypeDelta": 0.08,
+    "competitorBoosts": {
+      "openai": 20
+    },
+    "choices": [
+      {
+        "id": "champion_open_ai",
+        "title": "公开发声力挺开源开放生态，发布开源技术路线图",
+        "subtitle": "吸粉无数开发者！GitHub Stars +5500、声望 +6",
+        "cashDelta": 0,
+        "reputationDelta": 6,
+        "starsDelta": 5500,
+        "researchersDelta": 0,
+        "hypeBonus": 0.04
+      },
+      {
+        "id": "pitch_cloud_giants",
+        "title": "趁机接洽云巨头寻求算力换股权战略合作",
+        "subtitle": "获赠 +30U 免费云算力额度、VC 热度 +0.06",
+        "cashDelta": 0,
+        "reputationDelta": 2,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.06
       }
     ]
   },
@@ -273,6 +444,54 @@
     }
   },
   {
+    "id": "evt_2021_08_foundation_models",
+    "year": 2021,
+    "month": 8,
+    "headline": "斯坦福 HAI 联合百位学者定义“基础模型 (Foundation Models)”范式！",
+    "source": "Stanford HAI",
+    "summary": "报告指出单一通用基座模型将彻底取代成百上千个碎片化专用小模型，成为未来十年数字经济的新型水电煤基础设施。",
+    "impactNote": "顶级风投全面转向通用基座模型赛道，估值逻辑重构。",
+    "vcHypeDelta": 0.1,
+    "competitorBoosts": {
+      "google": 16,
+      "meta": 14,
+      "anthropic": 18
+    }
+  },
+  {
+    "id": "evt_2021_11_web3_distraction",
+    "year": 2021,
+    "month": 11,
+    "headline": "资本魔幻时刻：风投疯狂追捧元宇宙与 Web3，硬核 AI 实验室一度遇冷！",
+    "source": "硅谷一级市场周报",
+    "summary": "NFT 与虚拟土地动辄估值十亿，反而让潜心烧钱买卡训大模型的 AI 团队在融资桌上屡屡被问“为什么不发个币？”",
+    "impactNote": "短期 VC 热度回落，但 GPU 现货与人才市场迎来难得抄底窗口！",
+    "vcHypeDelta": -0.14,
+    "gpuPriceMultiplier": 0.9,
+    "choices": [
+      {
+        "id": "stay_pure_ai",
+        "title": "坚定拒绝蹭元宇宙热点，逆势低价招兵买马",
+        "subtitle": "支出 $220K 抄底招募 2 名被冷落的顶校博士，声望 +6",
+        "cashDelta": -220000,
+        "reputationDelta": 6,
+        "starsDelta": 2000,
+        "researchersDelta": 2,
+        "hypeBonus": 0.04
+      },
+      {
+        "id": "keep_cash_dry",
+        "title": "缩减非核心开支，静待泡沫退潮与 AI 奇点到来",
+        "subtitle": "守住现金跑道，零风险穿越周期",
+        "cashDelta": 0,
+        "reputationDelta": 1,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.0
+      }
+    ]
+  },
+  {
     "id": "evt_2022_03_chinchilla",
     "year": 2022,
     "month": 3,
@@ -302,6 +521,52 @@
     "competitorBoosts": {
       "google": 40
     }
+  },
+  {
+    "id": "evt_2022_04_dalle2_palm",
+    "year": 2022,
+    "month": 4,
+    "headline": "OpenAI 发布 DALL-E 2，Google 推出 540B PaLM 首次揭示思维链 (CoT) 涌现！",
+    "source": "Google Research / OpenAI",
+    "summary": "“Let's think step by step”一句提示词竟让大模型数学推理暴涨！同时 DALL-E 2 生成的宇航员骑马图刷爆全球社交网络。",
+    "impactNote": "多模态与思维链推理成为全行业新焦距，A100 集群需求井喷。",
+    "vcHypeDelta": 0.14,
+    "competitorBoosts": {
+      "google": 28,
+      "openai": 24
+    }
+  },
+  {
+    "id": "evt_2022_07_midjourney_viral",
+    "year": 2022,
+    "month": 7,
+    "headline": "Midjourney 仅凭 11 人小团队引爆全球 AI 绘图订阅狂潮！",
+    "source": "Discord / Product Hunt",
+    "summary": "没有拿一分钱 VC 融资，仅靠 Discord 里的每月 $10/$30 订阅制便迅速冲破亿元美金年化营收，彻底点燃消费级 AI 变现想象力！",
+    "impactNote": "证明了清晰合理的 C 端分层订阅定价足以撑起超高现金流。",
+    "vcHypeDelta": 0.1,
+    "choices": [
+      {
+        "id": "optimize_sub_ux",
+        "title": "斥资 $180K 全面打磨自家 C 端订阅漏斗与交互体验",
+        "subtitle": "声望 +5、下期发布热度 +18%、C 端社区好感拉满",
+        "cashDelta": -180000,
+        "reputationDelta": 5,
+        "starsDelta": 2500,
+        "researchersDelta": 0,
+        "hypeBonus": 0.05
+      },
+      {
+        "id": "stick_to_api",
+        "title": "坚持只做底层模型和 B 端基础设施",
+        "subtitle": "聚焦研发，不分散产品人力",
+        "cashDelta": 0,
+        "reputationDelta": 1,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.0
+      }
+    ]
   },
   {
     "id": "evt_2022_08_sd",
@@ -396,6 +661,51 @@
     }
   },
   {
+    "id": "evt_2023_04_pause_ai_letter",
+    "year": 2023,
+    "month": 4,
+    "headline": "马斯克、Bengio 等千名领袖联名签署公开信：呼吁暂停训练比 GPT-4 更强模型 6 个月！",
+    "source": "Future of Life Institute",
+    "summary": "全球首次爆发全社会规模的 AI 存在风险大辩论！支持者高喊安全刹车，加速派（e/acc）则痛批这是落后者的拖延战术。",
+    "impactNote": "各国监管机构正式介入 AI 算力审计，安全伦理议题登上主流头版。",
+    "vcHypeDelta": 0.06,
+    "choices": [
+      {
+        "id": "sign_safety_pledge",
+        "title": "表态支持透明安全红队标准（不签暂停，但公开安全承诺）",
+        "subtitle": "安全对齐 +10、监管压力 -12、主流声望 +6",
+        "cashDelta": -150000,
+        "reputationDelta": 6,
+        "starsDelta": 1500,
+        "researchersDelta": 0,
+        "hypeBonus": 0.02
+      },
+      {
+        "id": "join_eacc_wave",
+        "title": "公开反对暂停研发，喊出“技术加速才能守护安全”！",
+        "subtitle": "硅谷极客与加速派疯狂喝彩（Stars +7000，VC 热度 +0.10），但监管压力 +12",
+        "cashDelta": 0,
+        "reputationDelta": 2,
+        "starsDelta": 7000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.1
+      }
+    ]
+  },
+  {
+    "id": "evt_2023_05_hinton_leaves_google",
+    "year": 2023,
+    "month": 5,
+    "headline": "“深度学习教父”Geoffrey Hinton 宣布离开 Google，公开警示数字智能超越人类风险！",
+    "source": "纽约时报 / BBC",
+    "summary": "图灵奖得主离职发声震动白宫与唐宁街，各国政府迅速筹备全球 AI 安全峰会，对前沿模型的伦理与安全审查全面升级。",
+    "impactNote": "忽视安全对齐度的前沿实验室将更频繁面临伦理危机调查。",
+    "vcHypeDelta": 0.04,
+    "competitorBoosts": {
+      "anthropic": 20
+    }
+  },
+  {
     "id": "evt_2023_07_flashattn2",
     "year": 2023,
     "month": 7,
@@ -423,6 +733,21 @@
       "meta": 45,
       "xai": 30,
       "mistral": 35
+    }
+  },
+  {
+    "id": "evt_2023_09_amazon_anthropic",
+    "year": 2023,
+    "month": 9,
+    "headline": "亚马逊斥资 40 亿美元重仓 Anthropic，云巨头“算力换股权”世纪大战打响！",
+    "source": "彭博社 / 华尔街日报",
+    "summary": "微软押注 OpenAI、亚马逊重仓 Anthropic、Google 自建全栈——没有顶级算力靠山的独立实验室面临前所未有的资金与集群压力。",
+    "impactNote": "云算力积分与战略融资成为独角兽突围的关键筹码。",
+    "vcHypeDelta": 0.16,
+    "gpuPriceMultiplier": 1.25,
+    "competitorBoosts": {
+      "anthropic": 34,
+      "google": 16
     }
   },
   {
@@ -539,6 +864,74 @@
     }
   },
   {
+    "id": "evt_2024_03_devin_eu_ai_act",
+    "year": 2024,
+    "month": 3,
+    "headline": "欧盟正式通过全球首部《EU AI Act》，同期首个 AI 软件工程师 Devin 刷屏硅谷！",
+    "source": "欧盟议会 / X 热搜",
+    "summary": "一边是史上最严 AI 分级合规法案尘埃落定，另一边自主修 Bug、提 PR、部署全栈应用的 Coding Agent 让全网程序员彻夜难眠。",
+    "impactNote": "合规安全审计 + Agent Harness 编程能力成为企业级市场两大决胜支柱。",
+    "vcHypeDelta": 0.12,
+    "competitorBoosts": {
+      "anthropic": 22,
+      "openai": 18
+    },
+    "choices": [
+      {
+        "id": "launch_coding_sprint",
+        "title": "投入 $320K 紧急强化自家 Agent 沙盒与 Coding 评测",
+        "subtitle": "声望 +6、Stars +4500、迅速抢占 AI 编程风口",
+        "cashDelta": -320000,
+        "reputationDelta": 6,
+        "starsDelta": 4500,
+        "researchersDelta": 0,
+        "hypeBonus": 0.06
+      },
+      {
+        "id": "eu_compliance_first",
+        "title": "投入 $280K 率先拿下欧盟 EU AI Act 合规认证",
+        "subtitle": "监管压力 -16、安全对齐 +10，欧洲大客户好感飙升",
+        "cashDelta": -280000,
+        "reputationDelta": 5,
+        "starsDelta": 1000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.02
+      }
+    ]
+  },
+  {
+    "id": "evt_2024_04_superalignment_drama",
+    "year": 2024,
+    "month": 4,
+    "headline": "硅谷安全大震荡：头部实验室“超级对齐”团队解体，多名核心安全科学家公开出走！",
+    "source": "Vox / The Information",
+    "summary": "围绕“商业产品冲刺 vs 20% 算力投入超级对齐”的激烈冲突彻底公开化，吹哨人协议与企业治理透明成为全球热议焦点。",
+    "impactNote": "安全对齐口碑出色的实验室迎来挖角顶尖安全研究者的黄金窗口！",
+    "vcHypeDelta": 0.03,
+    "choices": [
+      {
+        "id": "hire_safety_exodus",
+        "title": "斥资 $420K 设立独立安全基金并招募出走的对齐科学家",
+        "subtitle": "新增 2 名算法研究员、安全对齐 +14、声望 +7",
+        "cashDelta": -420000,
+        "reputationDelta": 7,
+        "starsDelta": 3500,
+        "researchersDelta": 2,
+        "hypeBonus": 0.04
+      },
+      {
+        "id": "stay_silent_ship",
+        "title": "不评论同行内讧，闷头加速自家旗舰模型训练",
+        "subtitle": "节省预算，专心打磨产品",
+        "cashDelta": 0,
+        "reputationDelta": 1,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.0
+      }
+    ]
+  },
+  {
     "id": "evt_2024_05_gpt4o_io",
     "year": 2024,
     "month": 5,
@@ -648,6 +1041,42 @@
     "choices": null
   },
   {
+    "id": "evt_2024_11_nobel_and_mcp",
+    "year": 2024,
+    "month": 11,
+    "headline": "AI 先驱横扫诺贝尔物理与化学奖！Anthropic 正式开源 MCP 工具连接协议！",
+    "source": "诺贝尔委员会 / GitHub Trending",
+    "summary": "Geoffrey Hinton 与 Demis Hassabis 等人将人工智能推上人类最高科学殿堂；同月开源的 MCP 协议迅速统一大模型连接外部软件与数据库的标准。",
+    "impactNote": "AI4Science 科研声望爆棚，MCP 工具生态成为 B 端标配。",
+    "vcHypeDelta": 0.14,
+    "competitorBoosts": {
+      "google": 26,
+      "anthropic": 24
+    },
+    "choices": [
+      {
+        "id": "adopt_mcp_day0",
+        "title": "投入 $240K 实现全线模型与 SDK 原生兼容 MCP 协议",
+        "subtitle": "开发者欢呼！Stars +6500、声望 +6、企业采纳意愿提升",
+        "cashDelta": -240000,
+        "reputationDelta": 6,
+        "starsDelta": 6500,
+        "researchersDelta": 0,
+        "hypeBonus": 0.05
+      },
+      {
+        "id": "celebrate_science",
+        "title": "发表科普长文致敬 AI 科学先驱，借势招募高校博士",
+        "subtitle": "零成本收获声望 +3 与 Stars +2000",
+        "cashDelta": 0,
+        "reputationDelta": 3,
+        "starsDelta": 2000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.02
+      }
+    ]
+  },
+  {
     "id": "evt_2024_12_b200_v3",
     "year": 2024,
     "month": 12,
@@ -732,6 +1161,43 @@
     }
   },
   {
+    "id": "evt_2025_06_talent_ma_frenzy",
+    "year": 2025,
+    "month": 6,
+    "headline": "硅谷百亿美元并购与“亿元签字费”抢人核战爆发！",
+    "source": "The Information / 脉脉热榜",
+    "summary": "巨头豪掷百亿美元战略入股顶级数据标注工场，并开出堪比 NBA 顶薪的亿元级多年期总包四处挖角核心后训练科学家！",
+    "impactNote": "ESOP 期权池、团队士气与战略并购 (M&A) 成为守住王座的三大杀手锏。",
+    "vcHypeDelta": 0.15,
+    "competitorBoosts": {
+      "meta": 26,
+      "openai": 18,
+      "xai": 20
+    },
+    "choices": [
+      {
+        "id": "grant_retention_esop",
+        "title": "紧急给骨干团队增发留任奖金（$650K）并加固期权池",
+        "subtitle": "团队士气暴涨 +14、彻底粉碎竞品挖角阴谋（声望 +5）",
+        "cashDelta": -650000,
+        "reputationDelta": 5,
+        "starsDelta": 2000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.04
+      },
+      {
+        "id": "counter_poach_blitz",
+        "title": "针锋相对！花 $900K 启动全员内推悬赏从大厂反挖骨干",
+        "subtitle": "立刻招揽 3 名核心研究员，声望 +4，士气 +6",
+        "cashDelta": -900000,
+        "reputationDelta": 4,
+        "starsDelta": 1500,
+        "researchersDelta": 3,
+        "hypeBonus": 0.05
+      }
+    ]
+  },
+  {
     "id": "evt_2025_08_gpt5",
     "year": 2025,
     "month": 8,
@@ -742,6 +1208,21 @@
     "vcHypeDelta": 0.28,
     "competitorBoosts": {
       "openai": 65
+    }
+  },
+  {
+    "id": "evt_2025_09_stargate_buildout",
+    "year": 2025,
+    "month": 9,
+    "headline": "5000 亿美元“星际之门”吉瓦级超算基建全速动工，核电与变电站一票难求！",
+    "source": "路透社 / 能源观察",
+    "summary": "美国与中东超级算力园区同时破土动工，全球大型燃气轮机、液冷机柜与高压变压器排单排至三年以后。",
+    "impactNote": "电力容量与自建数据中心成为头部实验室估值的硬通货。",
+    "vcHypeDelta": 0.14,
+    "gpuPriceMultiplier": 1.18,
+    "competitorBoosts": {
+      "openai": 24,
+      "xai": 24
     }
   },
   {
@@ -780,6 +1261,21 @@
         "hypeBonus": 0.02
       }
     ]
+  },
+  {
+    "id": "evt_2026_01_b2b_enterprise_wave",
+    "year": 2026,
+    "month": 1,
+    "headline": "2026 开年风向剧变：全球财富 500 强全面落地多模型 B 端采购，真 ARR 为王！",
+    "source": "Gartner / 彭博社",
+    "summary": "资本市场不再只为炫酷 Demo 买单——消费电子巨头、投行、药企与 SaaS 独角兽开始签下千万美元级模型接入年框协议。",
+    "impactNote": "高可用 SLA 稳定性、低延迟与企业级 B2B 客户签约正式决定终局胜负！",
+    "vcHypeDelta": 0.1,
+    "competitorBoosts": {
+      "anthropic": 22,
+      "google": 20,
+      "deepseek": 22
+    }
   },
   {
     "id": "evt_2026_02_gemini31",
