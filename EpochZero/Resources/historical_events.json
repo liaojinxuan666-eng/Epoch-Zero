@@ -155,6 +155,20 @@
     }
   },
   {
+    "id": "evt_2019_10_t5",
+    "year": 2019,
+    "month": 10,
+    "headline": "Google 发布 T5 (11B)：将所有 NLP 任务统一为 Text-to-Text 范式",
+    "source": "Google Research / arXiv",
+    "summary": "Colossal Clean Crawled Corpus (C4) 语料清洗方法论与 Encoder-Decoder 架构惊艳学界，标志着高质量数据工程正式登上舞台。",
+    "impactNote": "架构里程碑！全行业解锁【Encoder-Decoder (T5)】架构。",
+    "vcHypeDelta": 0.1,
+    "unlockArchitecture": "Encoder-Decoder (T5)",
+    "competitorBoosts": {
+      "google": 32
+    }
+  },
+  {
     "id": "evt_2020_05_a100",
     "year": 2020,
     "month": 5,
@@ -259,20 +273,6 @@
     }
   },
   {
-    "id": "evt_2022_03_h100",
-    "year": 2022,
-    "month": 3,
-    "headline": "NVIDIA GTC 2022 发布 H100，DeepMind 发表 Chinchilla 论文",
-    "source": "GTC / DeepMind",
-    "summary": "H100 带来 Transformer Engine 与 FP8 加速；同时 DeepMind 证明过去模型普遍训练不足，高质量数据与参数同样关键。",
-    "impactNote": "算力市场解锁 NVIDIA H100 SXM！",
-    "vcHypeDelta": 0.2,
-    "gpuPriceMultiplier": 1.25,
-    "competitorBoosts": {
-      "google": 40
-    }
-  },
-  {
     "id": "evt_2022_03_chinchilla",
     "year": 2022,
     "month": 3,
@@ -290,6 +290,20 @@
     "choices": null
   },
   {
+    "id": "evt_2022_03_h100",
+    "year": 2022,
+    "month": 3,
+    "headline": "NVIDIA GTC 2022 发布 H100，DeepMind 发表 Chinchilla 论文",
+    "source": "GTC / DeepMind",
+    "summary": "H100 带来 Transformer Engine 与 FP8 加速；同时 DeepMind 证明过去模型普遍训练不足，高质量数据与参数同样关键。",
+    "impactNote": "算力市场解锁 NVIDIA H100 SXM！",
+    "vcHypeDelta": 0.2,
+    "gpuPriceMultiplier": 1.25,
+    "competitorBoosts": {
+      "google": 40
+    }
+  },
+  {
     "id": "evt_2022_08_sd",
     "year": 2022,
     "month": 8,
@@ -297,24 +311,11 @@
     "source": "GitHub / HuggingFace",
     "summary": "消费级显卡即可运行的高清文生图模型彻底点燃开源社区，AIGC 概念开始席卷全球创投圈。",
     "impactNote": "开源社区活跃度大增，VC 热度继续升温。",
-    "vcHypeDelta": 0.28
-  },
-  {
-    "id": "evt_2022_08_stable_diffusion",
-    "year": 2022,
-    "month": 8,
-    "headline": "Stability AI 彻底开源 Stable Diffusion：消费级显卡也能秒出大片！",
-    "source": "Stability AI / GitHub",
-    "summary": "开源社区彻底沸腾，GitHub 与 Reddit 涌现数万个微调插件，生成式 AI 首次破圈大众。",
-    "impactNote": "开源生态势能暴涨，VC 狂热指数上升。",
-    "vcHypeDelta": 0.12,
+    "vcHypeDelta": 0.28,
     "gpuPriceMultiplier": 1.15,
-    "unlockArchitecture": null,
-    "triggerChipBan": null,
     "competitorBoosts": {
       "meta": 12
-    },
-    "choices": null
+    }
   },
   {
     "id": "evt_2022_10_chipban",
@@ -395,21 +396,6 @@
     }
   },
   {
-    "id": "evt_2023_07_xai_llama2",
-    "year": 2023,
-    "month": 7,
-    "headline": "Elon Musk 创立 xAI，Meta 宣布 Llama 2 免费商用",
-    "source": "X / Meta",
-    "summary": "马斯克携重金与超算计划杀入战局，Meta 则放开 Llama 2 商用授权，Mistral 也已在巴黎崭露头角。",
-    "impactNote": "【Mistral AI】与【xAI】正式加入竞争格局！",
-    "vcHypeDelta": 0.2,
-    "competitorBoosts": {
-      "meta": 45,
-      "xai": 30,
-      "mistral": 35
-    }
-  },
-  {
     "id": "evt_2023_07_flashattn2",
     "year": 2023,
     "month": 7,
@@ -423,6 +409,21 @@
     "triggerChipBan": null,
     "competitorBoosts": {},
     "choices": null
+  },
+  {
+    "id": "evt_2023_07_xai_llama2",
+    "year": 2023,
+    "month": 7,
+    "headline": "Elon Musk 创立 xAI，Meta 宣布 Llama 2 免费商用",
+    "source": "X / Meta",
+    "summary": "马斯克携重金与超算计划杀入战局，Meta 则放开 Llama 2 商用授权，Mistral 也已在巴黎崭露头角。",
+    "impactNote": "【Mistral AI】与【xAI】正式加入竞争格局！",
+    "vcHypeDelta": 0.2,
+    "competitorBoosts": {
+      "meta": 45,
+      "xai": 30,
+      "mistral": 35
+    }
   },
   {
     "id": "evt_2023_11_devday_and_drama",
@@ -468,26 +469,46 @@
     "headline": "Google 发布 Gemini 1.0，Mistral 开源 Mixtral 8x7B 掀翻 MoE 大门",
     "source": "Google / Mistral AI",
     "summary": "Mixtral 8x7B 证明稀疏混合专家（Sparse MoE）架构能用极低推理成本匹敌超大稠密模型，全行业迅速转向 MoE。",
-    "impactNote": "架构里程碑！解锁【Sparse MoE】架构。",
+    "impactNote": "架构里程碑！解锁【Sparse MoE (混合专家)】架构。",
     "vcHypeDelta": 0.22,
-    "unlockArchitecture": "Sparse MoE",
+    "unlockArchitecture": "Sparse MoE (混合专家)",
     "competitorBoosts": {
       "google": 65,
       "mistral": 55
     }
   },
   {
-    "id": "evt_2024_02_sora",
+    "id": "evt_2024_01_mamba",
     "year": 2024,
-    "month": 2,
-    "headline": "OpenAI 发布 Sora 视频生成模型，震撼好莱坞与物理模拟界",
-    "source": "OpenAI",
-    "summary": "长达 60 秒的高清连贯视频生成引发全球对“世界模拟器”的狂热讨论。",
-    "impactNote": "多模态与视频生成成为新的估值催化剂。",
-    "vcHypeDelta": 0.2,
-    "competitorBoosts": {
-      "openai": 30
-    }
+    "month": 1,
+    "headline": "Albert Gu 与 Tri Dao 提出 Mamba 架构：线性复杂度挑战 Transformer 霸权！",
+    "source": "arXiv / GitHub",
+    "summary": "选择性状态空间模型 (SSM) 打破注意力机制 O(N²) 显存魔咒，在百万级长序列吞吐上展现出 5 倍速优势，开源社区沸腾。",
+    "impactNote": "架构里程碑！全行业解锁【Mamba / SSM 状态空间】架构。",
+    "vcHypeDelta": 0.12,
+    "unlockArchitecture": "Mamba / SSM 状态空间",
+    "choices": [
+      {
+        "id": "sponsor_ssm_ecosystem",
+        "title": "赞助开源 SSM 内核开发并放出复现报告",
+        "subtitle": "投入 $180K，赢得极客圈力挺（Stars +5000，声望 +5）",
+        "cashDelta": -180000,
+        "reputationDelta": 5,
+        "starsDelta": 5000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.04
+      },
+      {
+        "id": "stay_attention_focus",
+        "title": "保持定力，继续深耕现有 Transformer / MoE 优化",
+        "subtitle": "零额外支出，保存现金应对接下来的算力大战",
+        "cashDelta": 0,
+        "reputationDelta": 1,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.0
+      }
+    ]
   },
   {
     "id": "evt_2024_02_groq_lpu",
@@ -503,6 +524,19 @@
     "triggerChipBan": null,
     "competitorBoosts": {},
     "choices": null
+  },
+  {
+    "id": "evt_2024_02_sora",
+    "year": 2024,
+    "month": 2,
+    "headline": "OpenAI 发布 Sora 视频生成模型，震撼好莱坞与物理模拟界",
+    "source": "OpenAI",
+    "summary": "长达 60 秒的高清连贯视频生成引发全球对“世界模拟器”的狂热讨论。",
+    "impactNote": "多模态与视频生成成为新的估值催化剂。",
+    "vcHypeDelta": 0.2,
+    "competitorBoosts": {
+      "openai": 30
+    }
   },
   {
     "id": "evt_2024_05_gpt4o_io",
@@ -547,15 +581,51 @@
     }
   },
   {
+    "id": "evt_2024_08_flux_image",
+    "year": 2024,
+    "month": 8,
+    "headline": "Black Forest Labs 开源 FLUX.1，DiT 架构引爆开源文生图新热潮！",
+    "source": "HuggingFace / r/LocalLLaMA",
+    "summary": "前 Stability AI 核心团队携 12B 参数 DiT 扩散模型杀回战场，人物手指与文字排版精准度碾压旧代，非 LLM 多模态赛道热度飙升。",
+    "impactNote": "多模态与图像生成赛道商业化预期大涨，开源社区热情高涨。",
+    "vcHypeDelta": 0.1,
+    "competitorBoosts": {
+      "meta": 15,
+      "bytedance": 18
+    },
+    "choices": [
+      {
+        "id": "launch_multimodal_grant",
+        "title": "设立 $220K 开源社区 LoRA 生态激励基金",
+        "subtitle": "拉拢顶级多模态创作者（Stars +7000，声望 +5）",
+        "cashDelta": -220000,
+        "reputationDelta": 5,
+        "starsDelta": 7000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.04
+      },
+      {
+        "id": "observe_image_market",
+        "title": "暂不入局生图红海，集中火力攻克主线推理模型",
+        "subtitle": "守住现金与算力预算",
+        "cashDelta": 0,
+        "reputationDelta": 0,
+        "starsDelta": 0,
+        "researchersDelta": 0,
+        "hypeBonus": 0.0
+      }
+    ]
+  },
+  {
     "id": "evt_2024_09_o1",
     "year": 2024,
     "month": 9,
     "headline": "OpenAI 发布 o1-preview (代号 Strawberry)：开启“推理时计算”新 Scaling Law！",
     "source": "OpenAI",
     "summary": "OpenAI 通过大规模强化学习训练模型在回答前进行深度思考链（CoT），终于完美数清了 strawberry 的三个 r，数学与竞赛编程迎来跨越式突破。",
-    "impactNote": "终极范式解锁！【Reasoning RL (o1范式)】正式开放研发。",
+    "impactNote": "终极范式解锁！【Reasoning RL (o1/R1范式)】正式开放研发。",
     "vcHypeDelta": 0.35,
-    "unlockArchitecture": "Reasoning RL (o1范式)",
+    "unlockArchitecture": "Reasoning RL (o1/R1范式)",
     "competitorBoosts": {
       "openai": 65
     }
@@ -622,23 +692,6 @@
     }
   },
   {
-    "id": "evt_2025_02_deepseek_osweek",
-    "year": 2025,
-    "month": 2,
-    "headline": "DeepSeek 举办“开源周”：连发 FlashMLA、DeepEP、DeepGEMM 与 3FS 文件系统！",
-    "source": "GitHub / X",
-    "summary": "连续五天开源核心推理与通信底层代码，将万卡集群吞吐与成本透明度推向极致，震撼全球 Infra 圈。",
-    "impactNote": "底层推理加速与 MLA 架构全面普及。",
-    "vcHypeDelta": 0.06,
-    "gpuPriceMultiplier": null,
-    "unlockArchitecture": null,
-    "triggerChipBan": null,
-    "competitorBoosts": {
-      "deepseek": 22
-    },
-    "choices": null
-  },
-  {
     "id": "evt_2025_03_gemini25",
     "year": 2025,
     "month": 3,
@@ -690,6 +743,43 @@
     "competitorBoosts": {
       "openai": 65
     }
+  },
+  {
+    "id": "evt_2025_11_agent_os",
+    "year": 2025,
+    "month": 11,
+    "headline": "自主 Agent OS 爆发：企业采购从“聊天框”全面转向自主工具执行与 MCP 沙盒！",
+    "source": "TechCrunch / Gartner",
+    "summary": "全球财富 500 强 CIO 开始批量部署能够操作终端、浏览器和 ERP 系统的自主 Agent，Agent Harness 工程能力正式与模型参数量并列为第一竞争力。",
+    "impactNote": "Coding Agent 与企业级产品需求暴涨，Harness 等级价值凸显。",
+    "vcHypeDelta": 0.16,
+    "competitorBoosts": {
+      "anthropic": 30,
+      "openai": 25,
+      "alibaba": 22
+    },
+    "choices": [
+      {
+        "id": "host_mcp_hackathon",
+        "title": "斥资 $450K 举办全球 MCP & Agent 开发者黑客松",
+        "subtitle": "生态大爆发：Stars +12000、声望 +7、VC 热度 +0.08",
+        "cashDelta": -450000,
+        "reputationDelta": 7,
+        "starsDelta": 12000,
+        "researchersDelta": 1,
+        "hypeBonus": 0.08
+      },
+      {
+        "id": "focus_b2b_agent_sales",
+        "title": "趁热向企业客户推销私有化 Agent 解决方案",
+        "subtitle": "立刻回笼 $520K 预付款现金，声望 +3",
+        "cashDelta": 520000,
+        "reputationDelta": 3,
+        "starsDelta": 1000,
+        "researchersDelta": 0,
+        "hypeBonus": 0.02
+      }
+    ]
   },
   {
     "id": "evt_2026_02_gemini31",

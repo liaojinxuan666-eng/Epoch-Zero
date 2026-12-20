@@ -7,6 +7,7 @@ struct CompanyHubView: View {
     @State private var showPRMediaSheet = false
     @State private var showIPOSheet = false
     @State private var showLegendSheet = false
+    @State private var showReportSheet = false
     @State private var showResetConfirm = false
 
     var body: some View {
@@ -43,6 +44,10 @@ struct CompanyHubView: View {
             LegendHeadhuntSheet()
                 .environmentObject(engine)
         }
+        .sheet(isPresented: $showReportSheet) {
+            CompanyReportSheet()
+                .environmentObject(engine)
+        }
         .alert("确认重开新档？", isPresented: $showResetConfirm) {
             Button("取消", role: .cancel) {}
             Button("重开", role: .destructive) {
@@ -67,6 +72,15 @@ struct CompanyHubView: View {
                     }
                     Spacer()
                     TagPill(text: engine.state.fundingStage.title, color: TerminalTheme.accentCyan)
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        TagPill(text: engine.state.background.rawValue, color: TerminalTheme.accentPurple)
+                        ForEach(engine.state.talents) { talent in
+                            TagPill(text: "✦ \(talent.rawValue)", color: TerminalTheme.accentAmber)
+                        }
+                    }
                 }
 
                 Divider().background(TerminalTheme.border)
@@ -94,7 +108,8 @@ struct CompanyHubView: View {
     }
 
     private var executiveActionsCard: some View {
-        GlassCard {
+        let pnl = engine.state.financialBreakdown
+        return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text("高管决策中心")
                     .font(.system(size: 14, weight: .bold))
@@ -104,6 +119,33 @@ struct CompanyHubView: View {
                     Text("⚠️ 你已被顶级 VC 投资圈拉黑，剩余 \(engine.state.vcBlacklistMonths) 个月无法推进机构融资")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(TerminalTheme.accentRed)
+                }
+
+                Button {
+                    Haptics.light()
+                    showReportSheet = true
+                } label: {
+                    HStack {
+                        Image(systemName: "chart.pie.fill")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("经营财报 P&L 与成就里程碑")
+                                .font(.system(size: 13, weight: .bold))
+                            Text("月净流 \(pnl.netFlow >= 0 ? "+" : "")\(Formatters.currency(pnl.netFlow)) · 成就 \(engine.state.unlockedMilestones.count)/\(GameMilestone.allCases.count) · \(engine.calculateFounderRank().rawValue)")
+                                .font(.system(size: 10))
+                                .opacity(0.85)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                    .foregroundColor(.white)
+                    .padding(12)
+                    .background(TerminalTheme.surfaceElevated)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(TerminalTheme.accentCyan.opacity(0.6), lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
 
                 Button {
@@ -206,7 +248,8 @@ struct CompanyHubView: View {
     }
 
     private var safetyAndRegulationCard: some View {
-        let auditCost = max(350_000.0, engine.state.valuation * 0.008)
+        let auditCost = engine.safetyAuditCost
+        let hasDiplomat = engine.state.talents.contains(.policyDiplomat)
         return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -216,6 +259,9 @@ struct CompanyHubView: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(.white)
                     Spacer()
+                    if hasDiplomat {
+                        TagPill(text: "政商公关 -30%", color: TerminalTheme.accentGreen)
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -247,6 +293,7 @@ struct CompanyHubView: View {
                 }
 
                 Button {
+                    Haptics.medium()
                     engine.investInSafetyAlignment()
                 } label: {
                     HStack {
@@ -314,6 +361,7 @@ struct CompanyHubView: View {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(CompanyFocus.allCases) { f in
                         Button {
+                            Haptics.light()
                             engine.setCompanyFocus(f)
                         } label: {
                             Text(f.rawValue)
@@ -332,6 +380,7 @@ struct CompanyHubView: View {
                 HStack(spacing: 8) {
                     ForEach(CompanyCulture.allCases) { c in
                         Button {
+                            Haptics.light()
                             engine.setCompanyCulture(c)
                         } label: {
                             Text(c.rawValue)
@@ -349,7 +398,9 @@ struct CompanyHubView: View {
     }
 
     private var teamCard: some View {
-        GlassCard {
+        let boostCost = engine.moraleBoostCost
+        let canBoost = engine.state.moraleBoostCooldownMonths == 0 && engine.state.cash >= boostCost
+        return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("研发与产品团队（共 \(engine.state.totalTeamCount) 人）")
@@ -361,9 +412,31 @@ struct CompanyHubView: View {
                         .foregroundColor(TerminalTheme.accentAmber)
                 }
 
-                Text("本月人才市场配额有限，且规模过大会触发组织沟通熵增（Brooks's Law）。")
+                Text("本月人才市场配额有限，且规模过大会触发组织沟通熵增（Brooks's Law）；必要时可精简人员控制烧钱。")
                     .font(.system(size: 11))
                     .foregroundColor(TerminalTheme.textSecondary)
+
+                Button {
+                    Haptics.success()
+                    engine.boostTeamMorale()
+                } label: {
+                    HStack {
+                        Image(systemName: "flame.fill")
+                        Text(engine.state.moraleBoostCooldownMonths > 0
+                             ? "全员激励冷却中（剩 \(engine.state.moraleBoostCooldownMonths) 月）"
+                             : "发放全员算力津贴与期权（士气 +18%）")
+                            .font(.system(size: 12, weight: .bold))
+                        Spacer()
+                        Text(Formatters.currency(boostCost))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    }
+                    .foregroundColor(canBoost ? .black : TerminalTheme.textSecondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(canBoost ? TerminalTheme.accentGreen : TerminalTheme.surfaceElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+                .disabled(!canBoost)
 
                 ForEach(StaffRole.allCases) { role in
                     let count: Int = {
@@ -376,21 +449,36 @@ struct CompanyHubView: View {
                     let pool = engine.remainingTalentPool(for: role)
                     let cost = engine.hiringCost(for: role)
 
-                    HStack {
+                    HStack(spacing: 6) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(role.rawValue)
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundColor(.white)
                                 TagPill(text: "\(count) 人", color: TerminalTheme.accentCyan)
-                                TagPill(text: "市场余 \(pool)", color: pool > 0 ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
+                                TagPill(text: "余 \(pool)", color: pool > 0 ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
                             }
                             Text(role.roleSummary)
                                 .font(.system(size: 11))
                                 .foregroundColor(TerminalTheme.textSecondary)
                         }
                         Spacer()
+                        if count > 1 {
+                            Button {
+                                Haptics.warning()
+                                engine.downsize(role)
+                            } label: {
+                                Text("-1")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundColor(TerminalTheme.accentRed)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 9)
+                                    .background(TerminalTheme.accentRed.opacity(0.14))
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                            }
+                        }
                         Button {
+                            Haptics.light()
                             engine.hire(role)
                         } label: {
                             VStack(spacing: 1) {
@@ -400,7 +488,7 @@ struct CompanyHubView: View {
                                     .font(.system(size: 10, design: .monospaced))
                             }
                             .foregroundColor(.black)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, 11)
                             .padding(.vertical, 7)
                             .background(pool > 0 ? TerminalTheme.accentCyan : TerminalTheme.textSecondary)
                             .clipShape(RoundedRectangle(cornerRadius: 8))

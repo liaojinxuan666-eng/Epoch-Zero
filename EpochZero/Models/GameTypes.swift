@@ -590,3 +590,113 @@ enum FundingStage: Int, Codable, CaseIterable {
         }
     }
 }
+
+// MARK: - 16 Company Milestones & Achievements
+enum GameMilestone: String, Codable, CaseIterable, Identifiable {
+    case firstModel = "first_model"
+    case openSource100k = "oss_100k"
+    case arenaKing = "arena_king"
+    case unicorn1B = "unicorn_1b"
+    case decacorn10B = "decacorn_10b"
+    case ipoBell = "ipo_bell"
+    case customASIC = "custom_asic"
+    case stargateGW = "stargate_gw"
+    case dreamTeam3 = "dream_team_3"
+    case speedDemon300 = "speed_demon_300"
+    case multimodalEmpire = "multimodal_empire"
+    case millionMRR = "million_mrr"
+    case scienceBreakthrough = "science_breakthrough"
+    case surviveChipBan = "survive_chip_ban"
+    case safetyExemplar = "safety_exemplar"
+    case agiSingularity = "agi_singularity"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .firstModel: return "Hello, World!"
+        case .openSource100k: return "GitHub 开源传奇"
+        case .arenaKing: return "登顶全球 Arena #1"
+        case .unicorn1B: return "十亿美元独角兽"
+        case .decacorn10B: return "百亿美金十角兽"
+        case .ipoBell: return "敲钟上市 (IPO)"
+        case .customASIC: return "芯片自主破封锁"
+        case .stargateGW: return "点亮星际之门 (GW)"
+        case .dreamTeam3: return "梦之队集结"
+        case .speedDemon300: return "极速推理之王"
+        case .multimodalEmpire: return "全模态矩阵"
+        case .millionMRR: return "百万月流水机器"
+        case .scienceBreakthrough: return "AI 造福人类"
+        case .surviveChipBan: return "禁令突围者"
+        case .safetyExemplar: return "对齐灯塔"
+        case .agiSingularity: return "奇点纪元定义者"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .firstModel: return "成功训练并正式发布你的第一款 AI 模型"
+        case .openSource100k: return "累计斩获 100,000+ GitHub Stars"
+        case .arenaKing: return "旗下模型在实战榜单上超越所有活跃竞争对手"
+        case .unicorn1B: return "公司估值突破 $1B"
+        case .decacorn10B: return "公司估值突破 $10B"
+        case .ipoBell: return "成功在纳斯达克 / 纽交所 / 港交所敲钟上市"
+        case .customASIC: return "完成四阶段流片并量产自研 AI ASIC / TPU"
+        case .stargateGW: return "建成投运星际之门 GW 级超级算力工厂"
+        case .dreamTeam3: return "同时招揽 3 位及以上真实传奇科学家"
+        case .speedDemon300: return "发布输出速度达到 300+ tok/s 的极速模型"
+        case .multimodalEmpire: return "攻克至少 4 项独立多模态专项能力"
+        case .millionMRR: return "单月总营收突破 $1,000,000"
+        case .scienceBreakthrough: return "发布 1 款 AI4Science 科学计算前沿模型"
+        case .surviveChipBan: return "在出口禁令生效状态下发布 Elo ≥ 1300 模型"
+        case .safetyExemplar: return "在 Elo ≥ 1250 时代保持安全对齐度 ≥ 85%"
+        case .agiSingularity: return "达成实战 Elo ≥ 1580 且估值 ≥ $60B 终局成就"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .firstModel: return "sparkles"
+        case .openSource100k: return "star.circle.fill"
+        case .arenaKing: return "crown.fill"
+        case .unicorn1B: return "chart.line.uptrend.xyaxis"
+        case .decacorn10B: return "diamond.fill"
+        case .ipoBell: return "bell.and.waves.left.and.right.fill"
+        case .customASIC: return "memorychip.fill"
+        case .stargateGW: return "bolt.fill"
+        case .dreamTeam3: return "person.3.fill"
+        case .speedDemon300: return "gauge.with.dots.needle.100percent"
+        case .multimodalEmpire: return "eye.circle.fill"
+        case .millionMRR: return "dollarsign.circle.fill"
+        case .scienceBreakthrough: return "atom"
+        case .surviveChipBan: return "shield.lefthalf.filled"
+        case .safetyExemplar: return "checkmark.shield.fill"
+        case .agiSingularity: return "globe.asia.australia.fill"
+        }
+    }
+
+    var reputationReward: Double {
+        switch self {
+        case .agiSingularity, .stargateGW, .customASIC, .ipoBell: return 5
+        case .arenaKing, .decacorn10B, .dreamTeam3: return 4
+        default: return 2
+        }
+    }
+}
+
+struct UnlockedMilestone: Codable, Identifiable, Equatable {
+    let milestone: GameMilestone
+    let year: Int
+    let month: Int
+
+    var id: String { milestone.id }
+}
+
+enum FounderRank: String {
+    case sPlus = "S+ · 奇点造物主"
+    case s = "S · 时代定义者"
+    case a = "A · 独角兽传奇"
+    case b = "B · 硬核先行者"
+    case c = "C · 硅谷探路者"
+}
+

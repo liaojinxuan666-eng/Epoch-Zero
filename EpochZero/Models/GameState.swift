@@ -1,5 +1,31 @@
 import Foundation
 
+struct MonthlyFinancialBreakdown {
+    let modelAPIRevenue: Double
+    let modelOpenRevenue: Double
+    let commercialProductRevenue: Double
+    let enterpriseContractRevenue: Double
+    let hardwareRoyaltyRevenue: Double
+
+    let salariesExpense: Double
+    let powerAndDCExpense: Double
+    let cloudRentExpense: Double
+    let inferenceComputeExpense: Double
+    let officeOverheadExpense: Double
+
+    var totalRevenue: Double {
+        modelAPIRevenue + modelOpenRevenue + commercialProductRevenue + enterpriseContractRevenue + hardwareRoyaltyRevenue
+    }
+
+    var totalExpense: Double {
+        salariesExpense + powerAndDCExpense + cloudRentExpense + inferenceComputeExpense + officeOverheadExpense
+    }
+
+    var netFlow: Double {
+        totalRevenue - totalExpense
+    }
+}
+
 struct GameState: Codable {
     // Setup & Identity
     var isStarted: Bool = false
@@ -30,6 +56,7 @@ struct GameState: Codable {
     var lastMonthlyRevenue: Double = 0
     var lastMonthlyExpense: Double = 0
     var valuationHistory: [Double] = [4_000_000]
+    var revenueHistory: [Double] = [0]
     var stocks: [MarketStock] = MarketStock.initialMarket()
 
     // IPO & Public Capital Market State
@@ -55,6 +82,8 @@ struct GameState: Codable {
     var enterpriseContractMonthly: Double = 0.0
     var negotiationCooldownMonths: Int = 0
     var devDayCooldownMonths: Int = 0
+    var teaserDeadlineMonths: Int = 0
+    var moraleBoostCooldownMonths: Int = 0
     var vcBlacklistMonths: Int = 0
     var nvidiaQuotaPenaltyMonths: Int = 0
     var apiSuspensionMonths: Int = 0
@@ -125,9 +154,128 @@ struct GameState: Codable {
     var triggeredEventIds: [String] = []
     var openAICrisisWindowMonths: Int = 0
 
+    // Career Records & Milestones
+    var unlockedMilestones: [UnlockedMilestone] = []
+    var peakValuation: Double = 4_000_000
+    var peakElo: Int = 0
+    var totalRevenueEarned: Double = 0
+    var totalModelsTrained: Int = 0
+    var totalPoachesSucceeded: Int = 0
+
     // End state
     var isBankrupt: Bool = false
     var achievedAGI: Bool = false
+    var hasShownAGIVictory: Bool = false
+
+    init() {}
+
+    // Backward-compatible decoder so existing saves upgrade smoothly
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = GameState()
+        isStarted = try c.decodeIfPresent(Bool.self, forKey: .isStarted) ?? d.isStarted
+        companyName = try c.decodeIfPresent(String.self, forKey: .companyName) ?? d.companyName
+        founderName = try c.decodeIfPresent(String.self, forKey: .founderName) ?? d.founderName
+        origin = try c.decodeIfPresent(FounderOrigin.self, forKey: .origin) ?? d.origin
+        background = try c.decodeIfPresent(FounderBackground.self, forKey: .background) ?? d.background
+        hq = try c.decodeIfPresent(HQLocation.self, forKey: .hq) ?? d.hq
+        talents = try c.decodeIfPresent([FounderTalent].self, forKey: .talents) ?? d.talents
+        focus = try c.decodeIfPresent(CompanyFocus.self, forKey: .focus) ?? d.focus
+        culture = try c.decodeIfPresent(CompanyCulture.self, forKey: .culture) ?? d.culture
+        year = try c.decodeIfPresent(Int.self, forKey: .year) ?? d.year
+        month = try c.decodeIfPresent(Int.self, forKey: .month) ?? d.month
+        day = try c.decodeIfPresent(Int.self, forKey: .day) ?? d.day
+        timeStepDays = try c.decodeIfPresent(Int.self, forKey: .timeStepDays) ?? d.timeStepDays
+        totalMonthsPlayed = try c.decodeIfPresent(Int.self, forKey: .totalMonthsPlayed) ?? d.totalMonthsPlayed
+        socialPostCooldownDays = try c.decodeIfPresent(Int.self, forKey: .socialPostCooldownDays) ?? d.socialPostCooldownDays
+        cash = try c.decodeIfPresent(Double.self, forKey: .cash) ?? d.cash
+        valuation = try c.decodeIfPresent(Double.self, forKey: .valuation) ?? d.valuation
+        founderEquity = try c.decodeIfPresent(Double.self, forKey: .founderEquity) ?? d.founderEquity
+        fundingStage = try c.decodeIfPresent(FundingStage.self, forKey: .fundingStage) ?? d.fundingStage
+        lastMonthlyRevenue = try c.decodeIfPresent(Double.self, forKey: .lastMonthlyRevenue) ?? d.lastMonthlyRevenue
+        lastMonthlyExpense = try c.decodeIfPresent(Double.self, forKey: .lastMonthlyExpense) ?? d.lastMonthlyExpense
+        valuationHistory = try c.decodeIfPresent([Double].self, forKey: .valuationHistory) ?? d.valuationHistory
+        revenueHistory = try c.decodeIfPresent([Double].self, forKey: .revenueHistory) ?? [lastMonthlyRevenue]
+        stocks = try c.decodeIfPresent([MarketStock].self, forKey: .stocks) ?? d.stocks
+        isPublicCompany = try c.decodeIfPresent(Bool.self, forKey: .isPublicCompany) ?? d.isPublicCompany
+        ipoTicker = try c.decodeIfPresent(String.self, forKey: .ipoTicker) ?? d.ipoTicker
+        ipoExchange = try c.decodeIfPresent(StockExchange.self, forKey: .ipoExchange) ?? d.ipoExchange
+        companySharePrice = try c.decodeIfPresent(Double.self, forKey: .companySharePrice) ?? d.companySharePrice
+        companyLastShareChangePct = try c.decodeIfPresent(Double.self, forKey: .companyLastShareChangePct) ?? d.companyLastShareChangePct
+        ipoActionCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .ipoActionCooldownMonths) ?? d.ipoActionCooldownMonths
+        aaBenchmarkVersion = try c.decodeIfPresent(Int.self, forKey: .aaBenchmarkVersion) ?? d.aaBenchmarkVersion
+        aaBenchmarkBaseElo = try c.decodeIfPresent(Double.self, forKey: .aaBenchmarkBaseElo) ?? d.aaBenchmarkBaseElo
+        safetyAlignment = try c.decodeIfPresent(Double.self, forKey: .safetyAlignment) ?? d.safetyAlignment
+        regulatoryPressure = try c.decodeIfPresent(Double.self, forKey: .regulatoryPressure) ?? d.regulatoryPressure
+        teamMorale = try c.decodeIfPresent(Double.self, forKey: .teamMorale) ?? d.teamMorale
+        gpuNegotiatedDiscount = try c.decodeIfPresent(Double.self, forKey: .gpuNegotiatedDiscount) ?? d.gpuNegotiatedDiscount
+        freeCloudCreditsUnits = try c.decodeIfPresent(Double.self, forKey: .freeCloudCreditsUnits) ?? d.freeCloudCreditsUnits
+        enterpriseContractMonthly = try c.decodeIfPresent(Double.self, forKey: .enterpriseContractMonthly) ?? d.enterpriseContractMonthly
+        negotiationCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .negotiationCooldownMonths) ?? d.negotiationCooldownMonths
+        devDayCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .devDayCooldownMonths) ?? d.devDayCooldownMonths
+        teaserDeadlineMonths = try c.decodeIfPresent(Int.self, forKey: .teaserDeadlineMonths) ?? 0
+        moraleBoostCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .moraleBoostCooldownMonths) ?? 0
+        vcBlacklistMonths = try c.decodeIfPresent(Int.self, forKey: .vcBlacklistMonths) ?? d.vcBlacklistMonths
+        nvidiaQuotaPenaltyMonths = try c.decodeIfPresent(Int.self, forKey: .nvidiaQuotaPenaltyMonths) ?? d.nvidiaQuotaPenaltyMonths
+        apiSuspensionMonths = try c.decodeIfPresent(Int.self, forKey: .apiSuspensionMonths) ?? d.apiSuspensionMonths
+        harnessLevel = try c.decodeIfPresent(Int.self, forKey: .harnessLevel) ?? d.harnessLevel
+        inferenceStackLevel = try c.decodeIfPresent(Int.self, forKey: .inferenceStackLevel) ?? d.inferenceStackLevel
+        trainingInfraLevel = try c.decodeIfPresent(Int.self, forKey: .trainingInfraLevel) ?? d.trainingInfraLevel
+        powerCapacityMW = try c.decodeIfPresent(Double.self, forKey: .powerCapacityMW) ?? d.powerCapacityMW
+        unlockedTechs = try c.decodeIfPresent([CoreTechItem].self, forKey: .unlockedTechs) ?? d.unlockedTechs
+        launchedProducts = try c.decodeIfPresent([AIProductType].self, forKey: .launchedProducts) ?? d.launchedProducts
+        activeArchResearch = try c.decodeIfPresent(ActiveArchResearch.self, forKey: .activeArchResearch)
+        activeTechResearch = try c.decodeIfPresent(ActiveTechResearch.self, forKey: .activeTechResearch)
+        unlockedHardwareTechs = try c.decodeIfPresent([HardwareTechItem].self, forKey: .unlockedHardwareTechs) ?? d.unlockedHardwareTechs
+        builtDataCenters = try c.decodeIfPresent([DataCenterSite].self, forKey: .builtDataCenters) ?? d.builtDataCenters
+        activeHardwareResearch = try c.decodeIfPresent(ActiveHardwareResearch.self, forKey: .activeHardwareResearch)
+        activeDCConstruction = try c.decodeIfPresent(ActiveDCConstruction.self, forKey: .activeDCConstruction)
+        unlockedMultimodal = try c.decodeIfPresent([MultimodalCapability].self, forKey: .unlockedMultimodal) ?? d.unlockedMultimodal
+        activeMultimodalResearch = try c.decodeIfPresent(ActiveMultimodalResearch.self, forKey: .activeMultimodalResearch)
+        asicStage = try c.decodeIfPresent(ASICStage.self, forKey: .asicStage) ?? d.asicStage
+        asicStageMonthsLeft = try c.decodeIfPresent(Int.self, forKey: .asicStageMonthsLeft) ?? d.asicStageMonthsLeft
+        asicTapeOutFailures = try c.decodeIfPresent(Int.self, forKey: .asicTapeOutFailures) ?? d.asicTapeOutFailures
+        researchers = try c.decodeIfPresent(Int.self, forKey: .researchers) ?? d.researchers
+        infraEngineers = try c.decodeIfPresent(Int.self, forKey: .infraEngineers) ?? d.infraEngineers
+        productEngineers = try c.decodeIfPresent(Int.self, forKey: .productEngineers) ?? d.productEngineers
+        starScientists = try c.decodeIfPresent(Int.self, forKey: .starScientists) ?? d.starScientists
+        hiredLegends = try c.decodeIfPresent([LegendTalent].self, forKey: .hiredLegends) ?? d.hiredLegends
+        talentPoolResearcher = try c.decodeIfPresent(Int.self, forKey: .talentPoolResearcher) ?? d.talentPoolResearcher
+        talentPoolInfra = try c.decodeIfPresent(Int.self, forKey: .talentPoolInfra) ?? d.talentPoolInfra
+        talentPoolProduct = try c.decodeIfPresent(Int.self, forKey: .talentPoolProduct) ?? d.talentPoolProduct
+        gpuInventory = try c.decodeIfPresent([String: Int].self, forKey: .gpuInventory) ?? d.gpuInventory
+        monthlyGPUBought = try c.decodeIfPresent([String: Int].self, forKey: .monthlyGPUBought) ?? d.monthlyGPUBought
+        cloudRentedUnits = try c.decodeIfPresent(Double.self, forKey: .cloudRentedUnits) ?? d.cloudRentedUnits
+        chipBanActive = try c.decodeIfPresent(Bool.self, forKey: .chipBanActive) ?? d.chipBanActive
+        reputation = try c.decodeIfPresent(Double.self, forKey: .reputation) ?? d.reputation
+        githubStars = try c.decodeIfPresent(Int.self, forKey: .githubStars) ?? d.githubStars
+        vcHypeIndex = try c.decodeIfPresent(Double.self, forKey: .vcHypeIndex) ?? d.vcHypeIndex
+        gpuMarketPriceMultiplier = try c.decodeIfPresent(Double.self, forKey: .gpuMarketPriceMultiplier) ?? d.gpuMarketPriceMultiplier
+        socialFeed = try c.decodeIfPresent([SocialPost].self, forKey: .socialFeed) ?? d.socialFeed
+        recentSocialKeys = try c.decodeIfPresent([String].self, forKey: .recentSocialKeys) ?? d.recentSocialKeys
+        recentNewsKeys = try c.decodeIfPresent([String].self, forKey: .recentNewsKeys) ?? d.recentNewsKeys
+        unlockedArchitectures = try c.decodeIfPresent([ModelArchitecture].self, forKey: .unlockedArchitectures) ?? d.unlockedArchitectures
+        activeTraining = try c.decodeIfPresent(ActiveTrainingJob.self, forKey: .activeTraining)
+        pendingReleaseJob = try c.decodeIfPresent(ActiveTrainingJob.self, forKey: .pendingReleaseJob)
+        modelVault = try c.decodeIfPresent([VaultedModel].self, forKey: .modelVault) ?? d.modelVault
+        nextLaunchHypeBonus = try c.decodeIfPresent(Double.self, forKey: .nextLaunchHypeBonus) ?? d.nextLaunchHypeBonus
+        prCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .prCooldownMonths) ?? d.prCooldownMonths
+        interviewCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .interviewCooldownMonths) ?? d.interviewCooldownMonths
+        releasedModels = try c.decodeIfPresent([ReleasedModel].self, forKey: .releasedModels) ?? d.releasedModels
+        competitors = try c.decodeIfPresent([Competitor].self, forKey: .competitors) ?? d.competitors
+        newsFeed = try c.decodeIfPresent([NewsFeedItem].self, forKey: .newsFeed) ?? d.newsFeed
+        triggeredEventIds = try c.decodeIfPresent([String].self, forKey: .triggeredEventIds) ?? d.triggeredEventIds
+        openAICrisisWindowMonths = try c.decodeIfPresent(Int.self, forKey: .openAICrisisWindowMonths) ?? d.openAICrisisWindowMonths
+        unlockedMilestones = try c.decodeIfPresent([UnlockedMilestone].self, forKey: .unlockedMilestones) ?? []
+        peakValuation = try c.decodeIfPresent(Double.self, forKey: .peakValuation) ?? valuation
+        peakElo = try c.decodeIfPresent(Int.self, forKey: .peakElo) ?? (releasedModels.map { $0.eloScore }.max() ?? 0)
+        totalRevenueEarned = try c.decodeIfPresent(Double.self, forKey: .totalRevenueEarned) ?? 0
+        totalModelsTrained = try c.decodeIfPresent(Int.self, forKey: .totalModelsTrained) ?? (releasedModels.count + modelVault.count)
+        totalPoachesSucceeded = try c.decodeIfPresent(Int.self, forKey: .totalPoachesSucceeded) ?? starScientists
+        isBankrupt = try c.decodeIfPresent(Bool.self, forKey: .isBankrupt) ?? d.isBankrupt
+        achievedAGI = try c.decodeIfPresent(Bool.self, forKey: .achievedAGI) ?? d.achievedAGI
+        hasShownAGIVictory = try c.decodeIfPresent(Bool.self, forKey: .hasShownAGIVictory) ?? d.achievedAGI
+    }
 
     var dateString: String {
         String(format: "%d.%02d.%02d", year, month, day)
@@ -242,7 +390,7 @@ struct GameState: Codable {
         let baseInfra = 17_000.0
         let baseProduct = 15_500.0
         let baseStar = 55_000.0
-        let phdDiscount = (background == .phdDropout && totalMonthsPlayed < 18) ? 0.85 : 1.0
+        let phdDiscount = (background == .phdDropout && totalMonthsPlayed < 18) ? 0.80 : 1.0
         let raw = Double(researchers) * baseResearcher
             + Double(infraEngineers) * baseInfra
             + Double(productEngineers) * baseProduct
@@ -251,34 +399,97 @@ struct GameState: Codable {
         return raw * hq.salaryMultiplier * phdDiscount + legendPay
     }
 
-    var monthlyComputeOverhead: Double {
+    var powerDiscountMultiplier: Double {
+        var powerDiscount = 1.0
+        if unlockedHardwareTechs.contains(.immersionCooling) { powerDiscount *= 0.72 }
+        if builtDataCenters.contains(.icelandGeothermal) { powerDiscount *= 0.85 }
+        if builtDataCenters.contains(.texasNuclearSMR) { powerDiscount *= 0.80 }
+        return powerDiscount
+    }
+
+    var computeCostDiscountMultiplier: Double {
+        let talentDiscount = talents.contains(.computeAlchemist) ? 0.85 : 1.0
+        let asicDiscount = hasCustomASIC ? 0.68 : 1.0
+        return talentDiscount * asicDiscount
+    }
+
+    var monthlyPowerAndDCExpense: Double {
         var power: Double = 0
         for gpu in GPUType.allCases {
             let count = gpuInventory[gpu.rawValue] ?? 0
             power += Double(count) * gpu.monthlyPowerCostUSD
         }
-        var powerDiscount = 1.0
-        if unlockedHardwareTechs.contains(.immersionCooling) { powerDiscount *= 0.72 }
-        if builtDataCenters.contains(.icelandGeothermal) { powerDiscount *= 0.85 }
-        if builtDataCenters.contains(.texasNuclearSMR) { powerDiscount *= 0.80 }
-        power *= powerDiscount
-        let dcLease = powerCapacityMW * 18_000.0 * powerDiscount
+        let pd = powerDiscountMultiplier
+        let dcLease = powerCapacityMW * 18_000.0 * pd
+        return (power * pd + dcLease) * computeCostDiscountMultiplier
+    }
+
+    var monthlyCloudRentExpense: Double {
         let grayMarketMult = (chipBanActive && hq.affectedByUSChipBan) ? 2.4 : 1.0
         let cloudCost = cloudRentedUnits * 950.0 * gpuMarketPriceMultiplier * grayMarketMult
-        let talentDiscount = talents.contains(.computeAlchemist) ? 0.85 : 1.0
-        let asicDiscount = hasCustomASIC ? 0.68 : 1.0
-        let inferenceCost = releasedModels.reduce(0.0) { sum, model in
-            if model.license == .closedAPI {
-                return sum + model.activeUsersK * 240.0 * model.scale.inferenceCostFactor * inferenceCostMultiplier
-            }
-            return sum + model.activeUsersK * 28.0 * inferenceCostMultiplier
+        return cloudCost * computeCostDiscountMultiplier
+    }
+
+    func monthlyInferenceCost(for model: ReleasedModel) -> Double {
+        let raw: Double
+        if model.license == .closedAPI {
+            raw = model.activeUsersK * 240.0 * model.scale.inferenceCostFactor * inferenceCostMultiplier
+        } else {
+            raw = model.activeUsersK * 28.0 * inferenceCostMultiplier
         }
-        return (power + dcLease + cloudCost + inferenceCost) * talentDiscount * asicDiscount
+        return raw * computeCostDiscountMultiplier
+    }
+
+    var monthlyInferenceExpense: Double {
+        releasedModels.reduce(0.0) { $0 + monthlyInferenceCost(for: $1) }
+    }
+
+    var monthlyComputeOverhead: Double {
+        monthlyPowerAndDCExpense + monthlyCloudRentExpense + monthlyInferenceExpense
+    }
+
+    var monthlyOfficeOverhead: Double {
+        let team = Double(totalTeamCount)
+        return team * (2_400.0 + team * 22.0) * (hq == .singapore ? 0.88 : 1.0)
     }
 
     var estimatedMonthlyBurn: Double {
-        let team = Double(totalTeamCount)
-        let officeAndManagement = team * (2_400.0 + team * 22.0) * (hq == .singapore ? 0.88 : 1.0)
-        return monthlySalaries + monthlyComputeOverhead + officeAndManagement
+        monthlySalaries + monthlyComputeOverhead + monthlyOfficeOverhead
+    }
+
+    var estimatedRunwayMonths: Double? {
+        let net = lastMonthlyRevenue - estimatedMonthlyBurn
+        guard net < -1 else { return nil }
+        return max(0, cash / abs(net))
+    }
+
+    func estimatedProductMonthlyRevenue(_ prod: AIProductType) -> Double {
+        let bestEloRatio = max(0.35, min(1.8, Double(max(0, bestPlayerElo - 850)) / 500.0))
+        var mult = bestEloRatio * orgEfficiency
+        if prod == .codingAgentIDE {
+            mult *= (1.0 + Double(harnessLevel) * 0.14 + (unlockedTechs.contains(.mcpSandbox) ? 0.22 : 0.0))
+        } else if prod == .enterpriseSovereign {
+            mult *= (0.6 + safetyAlignment / 100.0)
+        }
+        return prod.baseMonthlyRevenueUSD * mult
+    }
+
+    var financialBreakdown: MonthlyFinancialBreakdown {
+        let apiRev = releasedModels.filter { $0.license == .closedAPI }.reduce(0.0) { $0 + $1.monthlyRevenue }
+        let openRev = releasedModels.filter { $0.license != .closedAPI }.reduce(0.0) { $0 + $1.monthlyRevenue }
+        let prodRev = launchedProducts.reduce(0.0) { $0 + estimatedProductMonthlyRevenue($1) }
+        let hwRev = unlockedHardwareTechs.contains(.edgeNPUSoC) ? 520_000.0 : 0.0
+        return MonthlyFinancialBreakdown(
+            modelAPIRevenue: apiRev,
+            modelOpenRevenue: openRev,
+            commercialProductRevenue: prodRev,
+            enterpriseContractRevenue: enterpriseContractMonthly,
+            hardwareRoyaltyRevenue: hwRev,
+            salariesExpense: monthlySalaries,
+            powerAndDCExpense: monthlyPowerAndDCExpense,
+            cloudRentExpense: monthlyCloudRentExpense,
+            inferenceComputeExpense: monthlyInferenceExpense,
+            officeOverheadExpense: monthlyOfficeOverhead
+        )
     }
 }

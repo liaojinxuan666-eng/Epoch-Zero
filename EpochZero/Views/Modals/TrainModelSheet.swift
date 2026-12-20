@@ -291,15 +291,24 @@ struct TrainModelSheet: View {
 
     private var summaryAndLaunchCard: some View {
         let mmMult = 1.0 + selectedMultimodal.reduce(0.0) { $0 + $1.trainingComputeOverhead }
+        let mmEloBonus = selectedMultimodal.reduce(0) { $0 + $1.eloBonus }
         let totalNeeded = selectedScale.computeRequired * selectedDomain.computeMultiplier * mmMult * selectedPrecision.computeMultiplier * selectedTokenBudget.computeMultiplier
-        let monthlyPower = max(1.0, engine.state.effectiveComputePerMonth * selectedArch.computeEfficiency * engine.state.hq.engineeringSpeedMultiplier)
+        let bgSpeedBonus = engine.state.background == .bigTechResearcher ? 1.15 : 1.0
+        let monthlyPower = max(
+            1.0,
+            engine.state.effectiveComputePerMonth
+                * selectedArch.computeEfficiency
+                * engine.state.hq.engineeringSpeedMultiplier
+                * engine.state.culture.speedMultiplier
+                * bgSpeedBonus
+        )
         let estMonths = max(1, Int(ceil(totalNeeded / monthlyPower)))
-        let estElo = Int((selectedScale.baseEloPotential * selectedArch.qualityMultiplier + selectedData.eloBonus + selectedPrecision.eloBonus + selectedTokenBudget.eloBonus + Double(engine.state.harnessEloBonus)).rounded())
+        let estElo = Int((selectedScale.baseEloPotential * selectedArch.qualityMultiplier + selectedData.eloBonus + selectedPrecision.eloBonus + selectedTokenBudget.eloBonus + Double(engine.state.harnessEloBonus + mmEloBonus)).rounded())
         let estAA = min(98, max(12, Int(((Double(estElo) - engine.state.aaBenchmarkBaseElo) / 9.2).rounded())))
         let enoughStaff = engine.state.researchers >= selectedScale.minResearchers
 
         return VStack(spacing: 12) {
-            GlassCard {
+            GlassCard(accentBorder: enoughStaff ? TerminalTheme.accentCyan : TerminalTheme.accentRed) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("预计基座预训练周期")
@@ -317,19 +326,30 @@ struct TrainModelSheet: View {
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundColor(TerminalTheme.accentCyan)
                     }
+                    if mmEloBonus > 0 {
+                        HStack {
+                            Text("多模态模块能力加成")
+                                .foregroundColor(TerminalTheme.textSecondary)
+                            Spacer()
+                            Text("+\(mmEloBonus) Elo")
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundColor(TerminalTheme.accentPurple)
+                        }
+                    }
                     HStack {
                         Text("前置数据筹备费")
                             .foregroundColor(TerminalTheme.textSecondary)
                         Spacer()
                         Text(Formatters.currency(selectedData.costUSD))
                             .font(.system(size: 14, weight: .bold, design: .monospaced))
-                            .foregroundColor(.white)
+                            .foregroundColor(engine.state.cash >= selectedData.costUSD ? .white : TerminalTheme.accentRed)
                     }
                 }
                 .font(.system(size: 13))
             }
 
             Button {
+                Haptics.medium()
                 engine.startTraining(
                     name: modelName,
                     domain: selectedDomain,
