@@ -1120,6 +1120,7 @@ struct ReleasedModel: Codable, Identifiable {
     let scale: ParameterScale
     var license: ReleaseLicense
     var pricing: PricingTier
+    var customApiPricePer1M: Double? = nil
     let eloScore: Int
     let benchmarks: ModelBenchmarks
     let releaseYear: Int
@@ -1131,6 +1132,32 @@ struct ReleasedModel: Codable, Identifiable {
     var redTeamPassed: Bool = true
     var tokensPerSec: Double = 85.0
     var contextWindow: String = "128K"
+
+    var effectiveApiPricePer1M: Double {
+        customApiPricePer1M ?? pricing.blendedPricePer1M
+    }
+
+    var apiGrowthMultiplier: Double {
+        guard let custom = customApiPricePer1M else { return pricing.growthMultiplier }
+        switch custom {
+        case ...0.5: return 1.80
+        case ...1.5: return 1.42
+        case ...5.0: return 1.00
+        case ...14.0: return 0.68
+        default: return 0.42
+        }
+    }
+
+    var apiRevenueMultiplier: Double {
+        guard let custom = customApiPricePer1M else { return pricing.revenueMultiplier }
+        switch custom {
+        case ...0.5: return 0.46
+        case ...1.5: return 0.74
+        case ...5.0: return 1.00
+        case ...14.0: return 1.32
+        default: return 1.65
+        }
+    }
 }
 
 // MARK: - 8 Frontier Hardware R&D Technologies

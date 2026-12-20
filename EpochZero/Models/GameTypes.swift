@@ -591,9 +591,13 @@ enum FundingStage: Int, Codable, CaseIterable {
     }
 }
 
-// MARK: - 16 Company Milestones & Achievements
+// MARK: - 20 Company Milestones & Achievements
 enum GameMilestone: String, Codable, CaseIterable, Identifiable {
     case firstModel = "first_model"
+    case firstB2BDeal = "first_b2b_deal"
+    case techGiantPartner = "tech_giant_partner"
+    case millionSubClub = "million_sub_club"
+    case fiveNinesSLA = "five_nines_sla"
     case openSource100k = "oss_100k"
     case arenaKing = "arena_king"
     case unicorn1B = "unicorn_1b"
@@ -615,6 +619,10 @@ enum GameMilestone: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .firstModel: return "Hello, World!"
+        case .firstB2BDeal: return "B 端破冰签约"
+        case .techGiantPartner: return "巨头生态底座"
+        case .millionSubClub: return "超级订阅机器"
+        case .fiveNinesSLA: return "高可用 SLA 标杆"
         case .openSource100k: return "GitHub 开源传奇"
         case .arenaKing: return "登顶全球 Arena #1"
         case .unicorn1B: return "十亿美元独角兽"
@@ -636,6 +644,10 @@ enum GameMilestone: String, Codable, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .firstModel: return "成功训练并正式发布你的第一款 AI 模型"
+        case .firstB2BDeal: return "签下首份外部企业模型接入 / API 商业授权协议"
+        case .techGiantPartner: return "同时为 ≥3 家外部合作企业提供模型底座服务"
+        case .millionSubClub: return "C 端 Plus/Pro 付费订阅月收入突破 $2,000,000"
+        case .fiveNinesSLA: return "在拥有企业合作客户时维持 ≥99.9% 线上 SLA 可用性"
         case .openSource100k: return "累计斩获 100,000+ GitHub Stars"
         case .arenaKing: return "旗下模型在实战榜单上超越所有活跃竞争对手"
         case .unicorn1B: return "公司估值突破 $1B"
@@ -657,6 +669,10 @@ enum GameMilestone: String, Codable, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .firstModel: return "sparkles"
+        case .firstB2BDeal: return "briefcase.fill"
+        case .techGiantPartner: return "building.2.fill"
+        case .millionSubClub: return "person.crop.circle.badge.checkmark"
+        case .fiveNinesSLA: return "checkmark.seal.fill"
         case .openSource100k: return "star.circle.fill"
         case .arenaKing: return "crown.fill"
         case .unicorn1B: return "chart.line.uptrend.xyaxis"
@@ -678,7 +694,7 @@ enum GameMilestone: String, Codable, CaseIterable, Identifiable {
     var reputationReward: Double {
         switch self {
         case .agiSingularity, .stargateGW, .customASIC, .ipoBell: return 5
-        case .arenaKing, .decacorn10B, .dreamTeam3: return 4
+        case .arenaKing, .decacorn10B, .dreamTeam3, .techGiantPartner, .millionSubClub: return 4
         default: return 2
         }
     }

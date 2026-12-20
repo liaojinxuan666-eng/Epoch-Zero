@@ -14,8 +14,11 @@ struct MarketEcosystemView: View {
         ScrollView {
             VStack(spacing: 14) {
                 Picker("榜单与社区", selection: $selectedSection) {
-                    Text("AA 综合榜单 & 跑分").tag(0)
-                    Text("全网热议 (\(engine.state.socialFeed.count))").tag(1)
+                    Text("AA 榜单").tag(0)
+                    Text(engine.state.pendingClientInquiries.isEmpty
+                         ? "商业 & 订阅"
+                         : "商业邀约(\(engine.state.pendingClientInquiries.count))").tag(1)
+                    Text("热议(\(engine.state.socialFeed.count))").tag(2)
                 }
                 .pickerStyle(.segmented)
 
@@ -23,6 +26,8 @@ struct MarketEcosystemView: View {
                     aaLeaderboardCard
                     myReleasedModelsCard
                     competitorIntelCard
+                } else if selectedSection == 1 {
+                    CommercialHubContentView()
                 } else {
                     socialFeedSection
                 }
@@ -249,10 +254,14 @@ struct MarketEcosystemView: View {
 
 
     private var officialPostComposerCard: some View {
+        let plusP = engine.state.subscription.plusMonthlyPriceUSD
+        let partnerSample = engine.state.activeClientContracts.first?.companyName ?? "多家全球头部科技企业"
         let templates: [(label: String, tag: String, body: String)] = [
             ("🍓 神秘预告", "#神秘预告", "今天在内部集群跑完了一个很有意思的新实验，懂的都懂 🍓👀"),
             ("📊 晒 AA 跑分", "#AA跑分", "刚把最新模型跑了一遍 Artificial Analysis 新题库，代码与数学表现超乎预期！"),
             ("🛠 开源干货", "#开源社区", "我们整理了最新分布式训练与推理优化的工程踩坑笔记，现已开源至 GitHub！"),
+            ("💰 订阅性价比", "#订阅福利", "Plus 会员仅需 $\(plusP)/月 即可畅享旗舰思考链与高并发响应，欢迎对比实测！"),
+            ("🏢 官宣大客户", "#生态合作", "很荣幸为 \(partnerSample) 等全球合作伙伴提供高可用 AI 模型底座，99.9%+ SLA 全力护航！"),
             ("🔥 硬刚回应", "#官号发声", "关于网上的各种节奏，我们只用下一代真实模型能力和推理速度说话！")
         ]
         let canPost = engine.state.socialPostCooldownDays == 0
@@ -438,33 +447,42 @@ struct MarketEcosystemView: View {
                             }
 
                             if model.license == .closedAPI {
-                                HStack(spacing: 6) {
-                                    ForEach(PricingTier.allCases) { tier in
+                                let currentPreset = APITokenPricePreset.nearest(to: model.effectiveApiPricePer1M)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text("API 报价 (\(String(format: "$%.2f", model.effectiveApiPricePer1M))/1M Token)")
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                            .foregroundColor(TerminalTheme.accentAmber)
+                                        Spacer()
                                         Button {
-                                            Haptics.light()
-                                            engine.updateModelPricing(id: model.id, tier: tier)
+                                            Haptics.medium()
+                                            engine.openSourceExistingModel(id: model.id)
                                         } label: {
-                                            Text(tier == .aggressive ? "低价" : (tier == .balanced ? "标准" : "溢价"))
+                                            Text("转为开源")
                                                 .font(.system(size: 10, weight: .bold))
-                                                .foregroundColor(model.pricing == tier ? .black : .white)
+                                                .foregroundColor(.black)
                                                 .padding(.horizontal, 8)
-                                                .padding(.vertical, 5)
-                                                .background(model.pricing == tier ? TerminalTheme.accentCyan : TerminalTheme.surfaceElevated)
+                                                .padding(.vertical, 4)
+                                                .background(TerminalTheme.accentGreen)
                                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                         }
                                     }
-                                    Spacer()
-                                    Button {
-                                        Haptics.medium()
-                                        engine.openSourceExistingModel(id: model.id)
-                                    } label: {
-                                        Text("转为开源")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundColor(.black)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 5)
-                                            .background(TerminalTheme.accentGreen)
-                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    HStack(spacing: 5) {
+                                        ForEach(APITokenPricePreset.allCases) { preset in
+                                            let selected = currentPreset == preset
+                                            Button {
+                                                Haptics.light()
+                                                engine.setModelCustomApiPrice(id: model.id, preset: preset)
+                                            } label: {
+                                                Text(preset.shortLabel)
+                                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                                    .foregroundColor(selected ? .black : .white)
+                                                    .frame(maxWidth: .infinity)
+                                                    .padding(.vertical, 5)
+                                                    .background(selected ? TerminalTheme.accentCyan : TerminalTheme.surfaceElevated)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                            }
+                                        }
                                     }
                                 }
                             }

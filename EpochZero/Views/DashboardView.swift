@@ -3,6 +3,9 @@ import SwiftUI
 struct DashboardView: View {
     @EnvironmentObject var engine: GameEngine
     @State private var showReportSheet = false
+    @State private var showCommercialSheet = false
+    @State private var newsFilter: Int = 0
+    @State private var showAllNews: Bool = false
     @State private var tradeSizeUSD: Double = 250_000
 
     private let tradeSizes: [(label: String, value: Double)] = [
@@ -16,6 +19,7 @@ struct DashboardView: View {
         ScrollView {
             VStack(spacing: 12) {
                 urgentAlertsSection
+                commercialQuickBar
                 reportQuickBar
                 kpiGrid
                 activeTrainingCard
@@ -31,11 +35,70 @@ struct DashboardView: View {
             CompanyReportSheet()
                 .environmentObject(engine)
         }
+        .sheet(isPresented: $showCommercialSheet) {
+            CommercialHubSheet()
+                .environmentObject(engine)
+        }
     }
 
     // MARK: - Actionable Urgent Alerts Banner
     @ViewBuilder
     private var urgentAlertsSection: some View {
+        if let firstInquiry = engine.state.pendingClientInquiries.first {
+            Button {
+                Haptics.light()
+                showCommercialSheet = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "envelope.badge.fill")
+                        .foregroundColor(.black)
+                        .font(.system(size: 16))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("收到 \(engine.state.pendingClientInquiries.count) 家企业模型合作邀约（\(firstInquiry.companyName) 等）")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.black)
+                            .lineLimit(1)
+                        Text("报价 \(Formatters.currency(firstInquiry.monthlyFeeUSD))/月 + 预付 \(Formatters.currency(firstInquiry.upfrontFeeUSD)) · 点击洽谈签约")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.black.opacity(0.82))
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundColor(.black)
+                }
+                .padding(12)
+                .background(TerminalTheme.accentGreen)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
+
+        if engine.state.liveSLAStatus.level == .outage && !engine.state.releasedModels.isEmpty {
+            Button {
+                Haptics.warning()
+                showCommercialSheet = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.white)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("线上服务过载告警：SLA 跌至 \(String(format: "%.1f%%", engine.state.liveSLAStatus.uptimePct))！")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("大客户满意度与订阅转化正在受损，点击立即启动多云弹性扩容")
+                            .font(.system(size: 10))
+                            .foregroundColor(.white.opacity(0.9))
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundColor(.white)
+                }
+                .padding(12)
+                .background(TerminalTheme.accentRed)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
+
         if let runway = engine.state.estimatedRunwayMonths, runway < 3.5 {
             GlassCard(accentBorder: TerminalTheme.accentRed) {
                 HStack(spacing: 10) {
@@ -104,6 +167,43 @@ struct DashboardView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(TerminalTheme.accentAmber)
                     Spacer()
+                }
+            }
+        }
+    }
+
+    // MARK: - Live Commercial Ecosystem & SLA Status Quick Bar
+    private var commercialQuickBar: some View {
+        let sla = engine.state.liveSLAStatus
+        let slaColor: Color = sla.level == .operational ? TerminalTheme.accentGreen : (sla.level == .degraded ? TerminalTheme.accentAmber : TerminalTheme.accentRed)
+        let sub = engine.state.subscription
+        let proText = sub.proMonthlyPriceUSD > 0 ? "Pro $\(sub.proMonthlyPriceUSD)" : "Pro 关"
+
+        return Button {
+            Haptics.light()
+            showCommercialSheet = true
+        } label: {
+            GlassCard(accentBorder: engine.state.pendingClientInquiries.isEmpty ? nil : TerminalTheme.accentGreen) {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(slaColor)
+                        .frame(width: 9, height: 9)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("商业生态 · B2B 与订阅定价")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.white)
+                            TagPill(text: "SLA \(String(format: "%.1f%%", sla.uptimePct))", color: slaColor)
+                        }
+                        Text("Plus $\(sub.plusMonthlyPriceUSD) · \(proText) · 企业大客户 \(engine.state.activeClientContracts.count) 家 · 订阅 \(Formatters.currency(sub.lastMonthlySubRevenue))/月")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundColor(TerminalTheme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(TerminalTheme.accentAmber)
                 }
             }
         }
@@ -421,31 +521,90 @@ struct DashboardView: View {
     }
 
     private var newsFeedSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("全球 AI 实时快讯")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundColor(.white)
-                .padding(.top, 4)
+        let filtered: [NewsFeedItem] = engine.state.newsFeed.filter { item in
+            switch newsFilter {
+            case 1: return item.isBreaking
+            case 2:
+                return ["商业邀约", "重磅签约", "溢价签下", "大单续约", "订阅价格战", "客户解约", "融资交割", "新品发布", "登顶榜首", "全球发布会"].contains(item.tag)
+            case 3:
+                return !item.isBreaking
+            default:
+                return true
+            }
+        }
+        let displayed = showAllNews ? Array(filtered.prefix(50)) : Array(filtered.prefix(16))
 
-            ForEach(engine.state.newsFeed.prefix(15)) { item in
-                GlassCard {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            TagPill(text: item.tag, color: item.isBreaking ? TerminalTheme.accentAmber : TerminalTheme.accentCyan)
-                            Spacer()
-                            Text(String(format: "%d.%02d", item.year, item.month))
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(TerminalTheme.textSecondary)
-                        }
-                        Text(item.headline)
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(.white)
-                        Text(item.detail)
-                            .font(.system(size: 12))
-                            .foregroundColor(TerminalTheme.textSecondary)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("全球 AI 实时快讯 (\(filtered.count))")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+                if filtered.count > 16 {
+                    Button {
+                        Haptics.light()
+                        showAllNews.toggle()
+                    } label: {
+                        Text(showAllNews ? "收起" : "展开全部")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(TerminalTheme.accentCyan)
                     }
                 }
             }
+            .padding(.top, 4)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    newsFilterPill("全部", idx: 0)
+                    newsFilterPill("突发重磅", idx: 1)
+                    newsFilterPill("商业与合作", idx: 2)
+                    newsFilterPill("行业与算力", idx: 3)
+                }
+            }
+
+            if displayed.isEmpty {
+                GlassCard {
+                    Text("该分类暂无快讯，点击上方切换其他频道。")
+                        .font(.system(size: 12))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                }
+            } else {
+                ForEach(displayed) { item in
+                    GlassCard(accentBorder: item.isBreaking ? TerminalTheme.accentAmber.opacity(0.65) : nil) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                TagPill(text: item.tag, color: item.isBreaking ? TerminalTheme.accentAmber : TerminalTheme.accentCyan)
+                                Spacer()
+                                Text(String(format: "%d.%02d", item.year, item.month))
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundColor(TerminalTheme.textSecondary)
+                            }
+                            Text(item.headline)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.white)
+                            Text(item.detail)
+                                .font(.system(size: 12))
+                                .foregroundColor(TerminalTheme.textSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func newsFilterPill(_ title: String, idx: Int) -> some View {
+        let selected = newsFilter == idx
+        return Button {
+            Haptics.light()
+            newsFilter = idx
+        } label: {
+            Text(title)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(selected ? .black : .white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(selected ? TerminalTheme.accentCyan : TerminalTheme.surface)
+                .clipShape(Capsule())
         }
     }
 }

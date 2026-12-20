@@ -8,6 +8,7 @@ struct ReleaseModelSheet: View {
     @State private var publicName: String = ""
     @State private var selectedLicense: ReleaseLicense = .openSourceApache
     @State private var selectedPricing: PricingTier = .balanced
+    @State private var selectedApiPreset: APITokenPricePreset = .standard
     @State private var selectedScale: ConferenceScale = .siliconValleyKeynote
     @State private var selectedDemo: ConferenceDemoStyle = .liveCoding
 
@@ -193,23 +194,25 @@ struct ReleaseModelSheet: View {
     private var pricingPickerCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 8) {
-                Text("闭源 API 与订阅定价策略")
-                    .font(.system(size: 14, weight: .bold))
+                Text("闭源 API 每百万 Token 报价（直接影响 AA 性价比榜与客户量）")
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundColor(TerminalTheme.accentAmber)
-                ForEach(PricingTier.allCases) { tier in
+                ForEach(APITokenPricePreset.allCases) { preset in
                     Button {
-                        selectedPricing = tier
+                        Haptics.light()
+                        selectedApiPreset = preset
+                        selectedPricing = preset.mappedTier
                     } label: {
                         HStack {
-                            Text(tier.rawValue)
+                            Text(preset.title)
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(.white)
                             Spacer()
-                            Image(systemName: selectedPricing == tier ? "checkmark.circle.fill" : "circle")
-                                .foregroundColor(selectedPricing == tier ? TerminalTheme.accentAmber : TerminalTheme.textSecondary)
+                            Image(systemName: selectedApiPreset == preset ? "checkmark.circle.fill" : "circle")
+                                .foregroundColor(selectedApiPreset == preset ? TerminalTheme.accentAmber : TerminalTheme.textSecondary)
                         }
                         .padding(10)
-                        .background(selectedPricing == tier ? TerminalTheme.accentAmber.opacity(0.18) : TerminalTheme.background)
+                        .background(selectedApiPreset == preset ? TerminalTheme.accentAmber.opacity(0.18) : TerminalTheme.background)
                         .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
                 }
@@ -251,6 +254,7 @@ struct ReleaseModelSheet: View {
                         publicName: publicName,
                         license: selectedLicense,
                         pricing: selectedPricing,
+                        customApiPricePer1M: selectedLicense == .closedAPI ? selectedApiPreset.rawValue : nil,
                         conferenceScale: selectedScale,
                         demoStyle: selectedDemo
                     )

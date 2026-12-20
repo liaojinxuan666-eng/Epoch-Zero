@@ -8,6 +8,7 @@ struct CompanyHubView: View {
     @State private var showIPOSheet = false
     @State private var showLegendSheet = false
     @State private var showReportSheet = false
+    @State private var showCommercialSheet = false
     @State private var showResetConfirm = false
 
     var body: some View {
@@ -46,6 +47,10 @@ struct CompanyHubView: View {
         }
         .sheet(isPresented: $showReportSheet) {
             CompanyReportSheet()
+                .environmentObject(engine)
+        }
+        .sheet(isPresented: $showCommercialSheet) {
+            CommercialHubSheet()
                 .environmentObject(engine)
         }
         .alert("确认重开新档？", isPresented: $showResetConfirm) {
@@ -109,6 +114,7 @@ struct CompanyHubView: View {
 
     private var executiveActionsCard: some View {
         let pnl = engine.state.financialBreakdown
+        let inqCount = engine.state.pendingClientInquiries.count
         return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text("高管决策中心")
@@ -119,6 +125,31 @@ struct CompanyHubView: View {
                     Text("⚠️ 你已被顶级 VC 投资圈拉黑，剩余 \(engine.state.vcBlacklistMonths) 个月无法推进机构融资")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(TerminalTheme.accentRed)
+                }
+
+                Button {
+                    Haptics.light()
+                    showCommercialSheet = true
+                } label: {
+                    HStack {
+                        Image(systemName: "building.2.fill")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(inqCount > 0
+                                 ? "商业化中心 · 收到 \(inqCount) 份企业接入邀约！"
+                                 : "商业化中心（B2B 客户签约 · Plus/Pro 订阅定价）")
+                                .font(.system(size: 13, weight: .bold))
+                            Text("Plus $\(engine.state.subscription.plusMonthlyPriceUSD)/月 · 合作大客户 \(engine.state.activeClientContracts.count) 家 · SLA \(String(format: "%.1f%%", engine.state.liveSLAStatus.uptimePct))")
+                                .font(.system(size: 10))
+                                .opacity(0.85)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                    .foregroundColor(.black)
+                    .padding(12)
+                    .background(inqCount > 0 ? TerminalTheme.accentGreen : TerminalTheme.accentCyan)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
 
                 Button {

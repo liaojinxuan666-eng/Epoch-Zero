@@ -3,6 +3,8 @@ import Foundation
 struct MonthlyFinancialBreakdown {
     let modelAPIRevenue: Double
     let modelOpenRevenue: Double
+    let subscriptionRevenue: Double
+    let b2bLicensingRevenue: Double
     let commercialProductRevenue: Double
     let enterpriseContractRevenue: Double
     let hardwareRoyaltyRevenue: Double
@@ -14,7 +16,7 @@ struct MonthlyFinancialBreakdown {
     let officeOverheadExpense: Double
 
     var totalRevenue: Double {
-        modelAPIRevenue + modelOpenRevenue + commercialProductRevenue + enterpriseContractRevenue + hardwareRoyaltyRevenue
+        modelAPIRevenue + modelOpenRevenue + subscriptionRevenue + b2bLicensingRevenue + commercialProductRevenue + enterpriseContractRevenue + hardwareRoyaltyRevenue
     }
 
     var totalExpense: Double {
@@ -148,6 +150,13 @@ struct GameState: Codable {
     var interviewCooldownMonths: Int = 0
     var releasedModels: [ReleasedModel] = []
 
+    // Real-World Commercial Ecosystem: C-End Subscriptions, B2B Model Licensing & SLA
+    var subscription: SubscriptionPricingConfig = SubscriptionPricingConfig()
+    var pendingClientInquiries: [ModelClientInquiry] = []
+    var activeClientContracts: [ActiveClientContract] = []
+    var totalB2BDealsSigned: Int = 0
+    var emergencyScaleOutMonths: Int = 0
+
     // Competitors & World
     var competitors: [Competitor] = Competitor.initialRoster()
     var newsFeed: [NewsFeedItem] = []
@@ -262,6 +271,11 @@ struct GameState: Codable {
         prCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .prCooldownMonths) ?? d.prCooldownMonths
         interviewCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .interviewCooldownMonths) ?? d.interviewCooldownMonths
         releasedModels = try c.decodeIfPresent([ReleasedModel].self, forKey: .releasedModels) ?? d.releasedModels
+        subscription = try c.decodeIfPresent(SubscriptionPricingConfig.self, forKey: .subscription) ?? SubscriptionPricingConfig()
+        pendingClientInquiries = try c.decodeIfPresent([ModelClientInquiry].self, forKey: .pendingClientInquiries) ?? []
+        activeClientContracts = try c.decodeIfPresent([ActiveClientContract].self, forKey: .activeClientContracts) ?? []
+        totalB2BDealsSigned = try c.decodeIfPresent(Int.self, forKey: .totalB2BDealsSigned) ?? 0
+        emergencyScaleOutMonths = try c.decodeIfPresent(Int.self, forKey: .emergencyScaleOutMonths) ?? 0
         competitors = try c.decodeIfPresent([Competitor].self, forKey: .competitors) ?? d.competitors
         newsFeed = try c.decodeIfPresent([NewsFeedItem].self, forKey: .newsFeed) ?? d.newsFeed
         triggeredEventIds = try c.decodeIfPresent([String].self, forKey: .triggeredEventIds) ?? d.triggeredEventIds
@@ -440,8 +454,56 @@ struct GameState: Codable {
         return raw * computeCostDiscountMultiplier
     }
 
+    var monthlyB2BLicensingRevenue: Double {
+        activeClientContracts.reduce(0.0) { $0 + $1.monthlyFeeUSD }
+    }
+
+    var totalB2BComputeLoadK: Double {
+        activeClientContracts.reduce(0.0) { $0 + $1.computeLoadK }
+    }
+
+    var totalSubscriptionComputeLoadK: Double {
+        subscription.freeActiveUsersK * 0.20 + subscription.paidPlusUsersK * 0.55 + subscription.paidProUsersK * 2.2
+    }
+
+    var totalActiveInferenceDemandK: Double {
+        let modelUsers = releasedModels.reduce(0.0) { $0 + $1.activeUsersK }
+        return modelUsers + totalB2BComputeLoadK + totalSubscriptionComputeLoadK
+    }
+
+    var effectiveInferenceCapacityK: Double {
+        inferenceUserCapacityK * (emergencyScaleOutMonths > 0 ? 1.55 : 1.0)
+    }
+
+    var liveSLAStatus: ServiceSLAStatus {
+        if apiSuspensionMonths > 0 {
+            return ServiceSLAStatus(uptimePct: 0.0, latencyMs: 9999, loadRatio: 2.0, level: .outage)
+        }
+        let cap = max(1.0, effectiveInferenceCapacityK)
+        let demand = totalActiveInferenceDemandK
+        let ratio = demand / cap
+        let infraBonus = Double(inferenceStackLevel) * 0.04 + (unlockedTechs.contains(.pdDisaggregated) ? 0.12 : 0.0)
+        let effRatio = max(0.0, ratio - infraBonus)
+        if effRatio <= 0.88 {
+            let uptime = min(99.99, max(99.90, 99.99 - effRatio * 0.08))
+            let latency = max(65, Int(130.0 + effRatio * 95.0 - Double(inferenceStackLevel) * 14.0))
+            return ServiceSLAStatus(uptimePct: uptime, latencyMs: latency, loadRatio: ratio, level: .operational)
+        } else if effRatio <= 1.25 {
+            let uptime = max(97.50, 99.85 - (effRatio - 0.88) * 5.2)
+            let latency = Int(290.0 + (effRatio - 0.88) * 950.0)
+            return ServiceSLAStatus(uptimePct: uptime, latencyMs: latency, loadRatio: ratio, level: .degraded)
+        } else {
+            let uptime = max(91.20, 97.40 - (effRatio - 1.25) * 6.5)
+            let latency = min(3800, Int(850.0 + (effRatio - 1.25) * 1800.0))
+            return ServiceSLAStatus(uptimePct: uptime, latencyMs: latency, loadRatio: ratio, level: .outage)
+        }
+    }
+
     var monthlyInferenceExpense: Double {
-        releasedModels.reduce(0.0) { $0 + monthlyInferenceCost(for: $1) }
+        let modelsCost = releasedModels.reduce(0.0) { $0 + monthlyInferenceCost(for: $1) }
+        let b2bServingCost = totalB2BComputeLoadK * 140.0 * inferenceCostMultiplier * computeCostDiscountMultiplier
+        let scaleOutCost = emergencyScaleOutMonths > 0 ? 180_000.0 : 0.0
+        return modelsCost + subscription.lastMonthlySubInferenceCost + b2bServingCost + scaleOutCost
     }
 
     var monthlyComputeOverhead: Double {
@@ -477,11 +539,15 @@ struct GameState: Codable {
     var financialBreakdown: MonthlyFinancialBreakdown {
         let apiRev = releasedModels.filter { $0.license == .closedAPI }.reduce(0.0) { $0 + $1.monthlyRevenue }
         let openRev = releasedModels.filter { $0.license != .closedAPI }.reduce(0.0) { $0 + $1.monthlyRevenue }
+        let subRev = subscription.lastMonthlySubRevenue
+        let b2bRev = monthlyB2BLicensingRevenue
         let prodRev = launchedProducts.reduce(0.0) { $0 + estimatedProductMonthlyRevenue($1) }
         let hwRev = unlockedHardwareTechs.contains(.edgeNPUSoC) ? 520_000.0 : 0.0
         return MonthlyFinancialBreakdown(
             modelAPIRevenue: apiRev,
             modelOpenRevenue: openRev,
+            subscriptionRevenue: subRev,
+            b2bLicensingRevenue: b2bRev,
             commercialProductRevenue: prodRev,
             enterpriseContractRevenue: enterpriseContractMonthly,
             hardwareRoyaltyRevenue: hwRev,
