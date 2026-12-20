@@ -263,6 +263,12 @@ final class GameEngine: ObservableObject {
             advanceMonth(pretrainingAlreadyAdvanced: true)
         } else {
             generateAmbientSocialPost()
+            if Double.random(in: 0...1) < 0.45 {
+                generateReactiveSocialBuzz()
+            }
+            if Double.random(in: 0...1) < 0.38 {
+                generateAmbientIndustryNews()
+            }
             save()
         }
     }
@@ -296,6 +302,7 @@ final class GameEngine: ObservableObject {
         if state.vcBlacklistMonths > 0 { state.vcBlacklistMonths -= 1 }
         if state.nvidiaQuotaPenaltyMonths > 0 { state.nvidiaQuotaPenaltyMonths -= 1 }
         if state.apiSuspensionMonths > 0 { state.apiSuspensionMonths -= 1 }
+        if state.emergencyScaleOutMonths > 0 { state.emergencyScaleOutMonths -= 1 }
 
         // DevDay Next-Gen Teaser Promise Deadline Check
         if state.teaserDeadlineMonths > 0 {
@@ -393,6 +400,7 @@ final class GameEngine: ObservableObject {
         progressASICDevelopment()
         progressRDCenter()
         progressTrainingJob(pretrainingAlreadyAdvanced: pretrainingAlreadyAdvanced)
+        progressB2BClientsAndInquiries()
 
         let monthlyRev = calculateMonthlyRevenue()
         let monthlyExp = state.estimatedMonthlyBurn
@@ -419,12 +427,17 @@ final class GameEngine: ObservableObject {
             maybeTriggerDynamicIndustryEvent()
         }
 
+        // Lively real-world social buzz & news feed (ambient + reactive!)
+        generateReactiveSocialBuzz()
         generateAmbientSocialPost()
         generateAmbientSocialPost()
-        if Double.random(in: 0...1) < 0.55 {
+        if Double.random(in: 0...1) < 0.70 {
             generateAmbientSocialPost()
         }
-        if !triggeredHistorical && Double.random(in: 0...1) < 0.60 {
+        if Double.random(in: 0...1) < 0.82 {
+            generateAmbientIndustryNews()
+        }
+        if !triggeredHistorical && Double.random(in: 0...1) < 0.35 {
             generateAmbientIndustryNews()
         }
 
@@ -967,7 +980,7 @@ final class GameEngine: ObservableObject {
             * (state.talents.contains(.productGod) ? 1.25 : 1.0)
             * state.orgEfficiency
 
-        let capacityK = state.inferenceUserCapacityK
+        let capacityK = state.effectiveInferenceCapacityK
         var totalActiveUsersK: Double = 0
 
         for idx in state.releasedModels.indices {
@@ -994,10 +1007,10 @@ final class GameEngine: ObservableObject {
                     model.activeUsersK = max(0.5, model.activeUsersK * 0.72)
                     model.monthlyRevenue = 0
                 } else {
-                    let growth = (competitiveness * 11.0 * model.pricing.growthMultiplier * hypeFactor * focusUserBonus * ageDecay) - 4.8
+                    let growth = (competitiveness * 11.0 * model.apiGrowthMultiplier * hypeFactor * focusUserBonus * ageDecay) - 4.8
                     model.activeUsersK = max(0.2, min(capacityK * 1.15, model.activeUsersK + growth))
                     let servedUsers = min(model.activeUsersK, capacityK)
-                    let rev = servedUsers * 1_150.0 * model.pricing.revenueMultiplier * productBonus * competitiveness * focusRevBonus * harnessRevBonus * domainMMRevMult * ageDecay
+                    let rev = servedUsers * 1_150.0 * model.apiRevenueMultiplier * productBonus * competitiveness * focusRevBonus * harnessRevBonus * domainMMRevMult * ageDecay
                     model.monthlyRevenue = max(0, rev)
                     totalRev += model.monthlyRevenue
                 }
@@ -1027,13 +1040,21 @@ final class GameEngine: ObservableObject {
             state.releasedModels[idx] = model
         }
 
-        // If user demand exceeds inference cluster bandwidth -> HTTP 429 churn warning!
-        if totalActiveUsersK > capacityK * 1.1 && Double.random(in: 0...1) < 0.35 {
+        // Real-World C-End Consumer Subscription Simulation (Free / Plus $8-$40 / Pro $60-$300)
+        totalRev += simulateMonthlySubscriptions(topMarketElo: topMarketElo)
+
+        // Active B2B Model Licensing & API Enterprise Contracts
+        if state.apiSuspensionMonths == 0 {
+            totalRev += state.monthlyB2BLicensingRevenue
+        }
+
+        // If total demand exceeds inference cluster bandwidth -> HTTP 429 churn warning!
+        if state.totalActiveInferenceDemandK > capacityK * 1.08 && Double.random(in: 0...1) < 0.45 {
             addUniqueNews(
-                key: "http_429_\(state.year)_\(state.month / 2)",
+                key: "http_429_\(state.year)_\(state.month)",
                 tag: "算力告急",
                 headline: "线上推理带宽过载：\(state.companyName) API 频繁触发 HTTP 429 限流！",
-                detail: "用户规模超出当前推理集群承载上限，建议升级【推理引擎与量化栈】或扩充 GPU / 电力容量。",
+                detail: "用户与 B 端调用需求超出推理集群上限，建议开启【应急云扩容】或升级【推理引擎与量化栈】保住 SLA。",
                 isBreaking: false
             )
         }
@@ -1574,7 +1595,7 @@ final class GameEngine: ObservableObject {
     private func addUniqueNews(key: String, tag: String, headline: String, detail: String, isBreaking: Bool) {
         if state.recentNewsKeys.contains(key) { return }
         state.recentNewsKeys.append(key)
-        if state.recentNewsKeys.count > 16 {
+        if state.recentNewsKeys.count > 36 {
             state.recentNewsKeys.removeFirst()
         }
         let item = NewsFeedItem(
@@ -1587,8 +1608,8 @@ final class GameEngine: ObservableObject {
             isBreaking: isBreaking
         )
         state.newsFeed.insert(item, at: 0)
-        if state.newsFeed.count > 45 {
-            state.newsFeed = Array(state.newsFeed.prefix(45))
+        if state.newsFeed.count > 80 {
+            state.newsFeed = Array(state.newsFeed.prefix(80))
         }
     }
 
@@ -1604,14 +1625,15 @@ final class GameEngine: ObservableObject {
             tag: tag
         )
         state.socialFeed.insert(post, at: 0)
-        if state.socialFeed.count > 80 {
-            state.socialFeed = Array(state.socialFeed.prefix(80))
+        if state.socialFeed.count > 120 {
+            state.socialFeed = Array(state.socialFeed.prefix(120))
         }
     }
 
     private func generateAmbientIndustryNews() {
         let topComp = state.competitors.filter { $0.isActive }.max(by: { $0.arenaElo < $1.arenaElo })?.name ?? "OpenAI"
-        let pool = IndustryNewsBank.allTemplates(company: state.companyName, topCompetitor: topComp)
+        let bestModel = state.releasedModels.max(by: { $0.eloScore < $1.eloScore })?.name ?? "\(state.companyName) 旗舰模型"
+        let pool = IndustryNewsBank.allTemplates(company: state.companyName, topCompetitor: topComp, bestModel: bestModel)
         let fresh = pool.filter { !state.recentNewsKeys.contains($0.key) }
         guard let pick = (fresh.isEmpty ? pool : fresh).randomElement() else { return }
         if let ticker = pick.stockTicker, pick.stockDelta != 0 {
@@ -1639,7 +1661,7 @@ final class GameEngine: ObservableObject {
         guard let pick = (fresh.isEmpty ? pool : fresh).randomElement() else { return }
 
         state.recentSocialKeys.append(pick.key)
-        if state.recentSocialKeys.count > 65 {
+        if state.recentSocialKeys.count > 105 {
             state.recentSocialKeys.removeFirst()
         }
         postSocial(
@@ -1680,6 +1702,9 @@ final class GameEngine: ObservableObject {
             for idx in state.releasedModels.indices {
                 state.releasedModels[idx].activeUsersK *= 1.35
                 state.releasedModels[idx].pricing = .aggressive
+                if state.releasedModels[idx].license == .closedAPI {
+                    state.releasedModels[idx].customApiPricePer1M = APITokenPricePreset.butcher.rawValue
+                }
             }
             for idx in state.competitors.indices where !state.competitors[idx].prefersOpenSource {
                 state.competitors[idx].reputation = max(15, state.competitors[idx].reputation - 5)
@@ -1957,8 +1982,37 @@ final class GameEngine: ObservableObject {
     func updateModelPricing(id: UUID, tier: PricingTier) {
         guard let idx = state.releasedModels.firstIndex(where: { $0.id == id }) else { return }
         state.releasedModels[idx].pricing = tier
+        state.releasedModels[idx].customApiPricePer1M = tier.blendedPricePer1M
         save()
         showToast("已切换定价策略：\(tier.rawValue)")
+    }
+
+    func setModelCustomApiPrice(id: UUID, preset: APITokenPricePreset) {
+        guard let idx = state.releasedModels.firstIndex(where: { $0.id == id }) else { return }
+        let oldPrice = state.releasedModels[idx].effectiveApiPricePer1M
+        let modelName = state.releasedModels[idx].name
+        state.releasedModels[idx].customApiPricePer1M = preset.rawValue
+        state.releasedModels[idx].pricing = preset.mappedTier
+
+        if preset.rawValue < oldPrice && preset.rawValue <= 1.20 {
+            postSocial(
+                platform: .hackerNews,
+                handle: "api_switcher",
+                content: "疯了！\(state.companyName) 直接把 \(modelName) API 单价砍到 \(preset.shortLabel) Token！我们团队立刻切流量过去 🔥",
+                likes: Int.random(in: 2600...13000),
+                tag: "#API降价"
+            )
+        } else if preset.rawValue > oldPrice && preset.rawValue >= 10.0 {
+            postSocial(
+                platform: .x,
+                handle: "@indie_api_user",
+                content: "\(modelName) API 涨到 \(preset.shortLabel) Token 了？这定价对标顶配推理旗舰，中小开发者要开始肉疼了 💸",
+                likes: Int.random(in: 1700...8200),
+                tag: "#API溢价"
+            )
+        }
+        save()
+        showToast("\(modelName) API 报价已调整为 \(preset.title)")
     }
 
     func retireModel(id: UUID) {
@@ -2623,8 +2677,8 @@ final class GameEngine: ObservableObject {
             let mathSpec = Int(((model.benchmarks.mathScore - 74.0) * 0.35).rounded())
             let coding = min(98, max(10, intel + codingSpec + codingBonus + model.architecture.aaCodingBonus))
             let math = min(98, max(10, intel + mathSpec + mathBonus + model.architecture.aaMathBonus))
-            let basePrice = model.license == .closedAPI ? model.pricing.blendedPricePer1M : 0.45
-            let price = max(0.15, basePrice * state.inferenceCostMultiplier)
+            let basePrice = model.license == .closedAPI ? model.effectiveApiPricePer1M : 0.45
+            let price = max(0.15, basePrice * (model.customApiPricePer1M == nil ? state.inferenceCostMultiplier : 1.0))
             entries.append(
                 AALeaderboardEntry(
                     id: model.id.uuidString,
@@ -2754,6 +2808,7 @@ final class GameEngine: ObservableObject {
         publicName: String,
         license: ReleaseLicense,
         pricing: PricingTier,
+        customApiPricePer1M: Double? = nil,
         conferenceScale: ConferenceScale,
         demoStyle: ConferenceDemoStyle
     ) {
@@ -2849,6 +2904,7 @@ final class GameEngine: ObservableObject {
             scale: vaulted.scale,
             license: license,
             pricing: pricing,
+            customApiPricePer1M: license == .closedAPI ? (customApiPricePer1M ?? pricing.blendedPricePer1M) : nil,
             eloScore: finalElo,
             benchmarks: vaulted.benchmarks,
             releaseYear: state.year,
@@ -2890,6 +2946,9 @@ final class GameEngine: ObservableObject {
                 isBreaking: actualScale != .blogPost
             )
         }
+
+        // Companies immediately take notice of strong new releases and send B2B inquiries!
+        maybeSpawnB2BClientInquiry(forceOnNewRelease: true)
         checkMilestones()
         save()
     }
@@ -3242,13 +3301,17 @@ final class GameEngine: ObservableObject {
         showToast("官号动态已全网发布，引发网友热议！")
     }
 
-    // MARK: - 16 Milestones & Career Rating Engine
+    // MARK: - 20 Milestones & Career Rating Engine
     func checkMilestones() {
         let unlocked = Set(state.unlockedMilestones.map { $0.milestone })
         let topCompElo = state.competitors.filter { $0.isActive }.map { $0.arenaElo }.max() ?? 900
 
         let checks: [(GameMilestone, Bool)] = [
             (.firstModel, !state.releasedModels.isEmpty),
+            (.firstB2BDeal, state.totalB2BDealsSigned >= 1),
+            (.techGiantPartner, state.activeClientContracts.count >= 3),
+            (.millionSubClub, state.subscription.lastMonthlySubRevenue >= 2_000_000),
+            (.fiveNinesSLA, !state.activeClientContracts.isEmpty && state.liveSLAStatus.uptimePct >= 99.90),
             (.openSource100k, state.githubStars >= 100_000),
             (.arenaKing, state.bestPlayerElo > 0 && state.bestPlayerElo > topCompElo),
             (.unicorn1B, state.valuation >= 1_000_000_000),
@@ -3294,6 +3357,7 @@ final class GameEngine: ObservableObject {
         score += min(25, state.unlockedMilestones.count * 2)
         if state.isPublicCompany { score += 8 }
         if state.hasCustomASIC { score += 8 }
+        if state.totalB2BDealsSigned >= 3 { score += 6 }
 
         if score >= 95 { return .sPlus }
         if score >= 70 { return .s }
@@ -3301,5 +3365,523 @@ final class GameEngine: ObservableObject {
         if score >= 22 { return .b }
         return .c
     }
+
+    // MARK: - Real-World Consumer Subscription Pricing (Free / Plus $8-$40 / Pro $60-$300)
+    func setFreeTierEnabled(_ enabled: Bool) {
+        guard state.subscription.freeTierEnabled != enabled else { return }
+        state.subscription.freeTierEnabled = enabled
+        if enabled {
+            state.reputation = min(100, state.reputation + 2.0)
+            postSocial(
+                platform: .x,
+                handle: "@ai_free_hunter",
+                content: "良心！\(state.companyName) 宣布开放免费体验层，学生党和独立开发者直接涌入，服务器顶住啊！🔥",
+                likes: Int.random(in: 2400...11000),
+                tag: "#免费体验"
+            )
+            showToast("已开启免费体验层（病毒获客大增，但会消耗推理成本）")
+        } else {
+            state.reputation = max(0, state.reputation - 2.5)
+            postSocial(
+                platform: .reddit,
+                handle: "u/paywall_rage",
+                content: "不是吧 \(state.companyName)？连免费额度都关了，逼着所有用户交 $\(state.subscription.plusMonthlyPriceUSD)/月 才能体验？😤",
+                likes: Int.random(in: 1900...9200),
+                tag: "#取消免费层"
+            )
+            showToast("已关闭免费体验层（大幅节省推理开销，但减缓自然增长）")
+        }
+        save()
+    }
+
+    func setPlusSubscriptionPrice(_ priceUSD: Int) {
+        let clamped = SubscriptionPricingConfig.plusPriceOptions.contains(priceUSD) ? priceUSD : 20
+        let oldPrice = state.subscription.plusMonthlyPriceUSD
+        guard oldPrice != clamped else { return }
+        state.subscription.plusMonthlyPriceUSD = clamped
+
+        if clamped < oldPrice {
+            state.reputation = min(100, state.reputation + 2.0)
+            postSocial(
+                platform: .x,
+                handle: "@tech_deals_ai",
+                content: "突发！\(state.companyName) 将 Plus 会员月费从 $\(oldPrice) 下调至 $\(clamped)/月，评论区全在晒退订 ChatGPT Plus 截图！📉🔥",
+                likes: Int.random(in: 3500...16500),
+                tag: "#会员降价"
+            )
+            addUniqueNews(
+                key: "plus_cut_\(state.totalMonthsPlayed)_\(clamped)",
+                tag: "订阅价格战",
+                headline: "\(state.companyName) 将 Plus 订阅费降至 $\(clamped)/月，引爆 C 端抢订潮！",
+                detail: "激进定价正在快速扩大付费基数，闭源竞争对手的消费级会员续费率承压。",
+                isBreaking: false
+            )
+        } else {
+            if clamped >= 30 {
+                state.reputation = max(0, state.reputation - 2.5)
+                postSocial(
+                    platform: .cnCommunity,
+                    handle: "知乎 · 订阅用户",
+                    content: "\(state.companyName) 把 Plus 涨到 $\(clamped)/月 了？如果不是全网断层第一，这波涨价怕是要劝退一大批轻度用户 💸",
+                    likes: Int.random(in: 2200...11500),
+                    tag: "#会员涨价"
+                )
+            } else {
+                postSocial(
+                    platform: .x,
+                    handle: "@saas_pricing",
+                    content: "\(state.companyName) 将 Plus 月费调整至 $\(clamped)/月，看齐主流旗舰订阅区间。",
+                    likes: Int.random(in: 900...4200),
+                    tag: "#订阅定价"
+                )
+            }
+        }
+        save()
+        showToast("Plus 会员月费已调整为 $\(clamped)/月")
+    }
+
+    func setProSubscriptionPrice(_ priceUSD: Int) {
+        let clamped = SubscriptionPricingConfig.proPriceOptions.contains(priceUSD) ? priceUSD : 200
+        guard state.subscription.proMonthlyPriceUSD != clamped else { return }
+        state.subscription.proMonthlyPriceUSD = clamped
+
+        if clamped == 0 {
+            state.subscription.paidProUsersK *= 0.25
+            showToast("已下线 Pro 旗舰重度会员档")
+        } else {
+            let tagText = clamped >= 200 ? "#天价Pro" : "#重度会员"
+            let reaction = clamped >= 200
+                ? "\(state.companyName) 推出 $\(clamped)/月 的 Pro 无限思考链会员！普通人直呼太贵，华尔街投行和全职程序员已经刷公司卡冲了 💳"
+                : "\(state.companyName) 推出 $\(clamped)/月 Pro 极客会员，比对手 $200/月 便宜一大截，开发者狂喜！"
+            postSocial(
+                platform: .x,
+                handle: "@power_user_ai",
+                content: reaction,
+                likes: Int.random(in: 2800...14000),
+                tag: tagText
+            )
+            showToast("Pro 重度会员已设为 $\(clamped)/月")
+        }
+        save()
+    }
+
+    private func simulateMonthlySubscriptions(topMarketElo: Int) -> Double {
+        guard !state.releasedModels.isEmpty else {
+            state.subscription.freeActiveUsersK = 0
+            state.subscription.paidPlusUsersK = 0
+            state.subscription.paidProUsersK = 0
+            state.subscription.lastMonthlySubRevenue = 0
+            state.subscription.lastMonthlySubInferenceCost = 0
+            return 0
+        }
+
+        if state.apiSuspensionMonths > 0 {
+            state.subscription.freeActiveUsersK *= 0.65
+            state.subscription.paidPlusUsersK *= 0.72
+            state.subscription.paidProUsersK *= 0.70
+            state.subscription.lastMonthlySubRevenue = 0
+            state.subscription.lastMonthlySubInferenceCost = 0
+            return 0
+        }
+
+        let bestElo = state.bestPlayerElo
+        let eloGap = topMarketElo - bestElo
+        let qualityScore = max(0.12, min(1.65, 1.05 - Double(eloGap) / 140.0))
+        let repFactor = 0.45 + (state.reputation / 100.0) * 1.15
+        let productBoost: Double = (state.launchedProducts.contains(.consumerChatApp) ? 1.55 : 1.0)
+            * (state.launchedProducts.contains(.codingAgentIDE) ? 1.25 : 1.0)
+            * (state.launchedProducts.contains(.videoOmniStudio) ? 1.20 : 1.0)
+            * (state.talents.contains(.productGod) ? 1.25 : 1.0)
+            * (state.focus == .multimodalWorld ? 1.25 : 1.0)
+        let slaFactor: Double = {
+            switch state.liveSLAStatus.level {
+            case .operational: return 1.05
+            case .degraded: return 0.85
+            case .outage: return 0.58
+            }
+        }()
+        let hype = max(0.7, min(2.0, state.vcHypeIndex))
+
+        // 1. Free Tier MAU (K)
+        if state.subscription.freeTierEnabled {
+            let targetFreeK = 18.0 * qualityScore * repFactor * productBoost * hype * slaFactor
+            state.subscription.freeActiveUsersK = max(0.5, state.subscription.freeActiveUsersK * 0.70 + targetFreeK * 0.30)
+            if state.subscription.freeActiveUsersK > 25 {
+                state.reputation = min(100, state.reputation + 0.35)
+            }
+        } else {
+            state.subscription.freeActiveUsersK *= 0.35
+            if state.subscription.freeActiveUsersK < 0.2 { state.subscription.freeActiveUsersK = 0 }
+        }
+
+        // 2. Plus Paid Subscribers (K) — strong real-world price elasticity around $20/mo!
+        let plusPrice = Double(max(8, state.subscription.plusMonthlyPriceUSD))
+        let plusElasticity = pow(20.0 / plusPrice, 1.55)
+        let freeFunnelBonus = state.subscription.freeTierEnabled ? 1.32 : 0.82
+        let targetPlusK = 6.5 * qualityScore * repFactor * productBoost * plusElasticity * freeFunnelBonus * slaFactor * hype
+        state.subscription.paidPlusUsersK = max(0.1, state.subscription.paidPlusUsersK * 0.68 + targetPlusK * 0.32)
+
+        // 3. Pro Power-User Subscribers (K) — whales pay for top Elo / Reasoning / Coding!
+        let proPrice = Double(state.subscription.proMonthlyPriceUSD)
+        if proPrice > 0 && bestElo >= 1020 {
+            let proElasticity = pow(200.0 / proPrice, 1.30)
+            let frontierBonus = bestElo >= topMarketElo - 25 ? 1.45 : 0.65
+            let harnessBoost = 1.0 + Double(state.harnessLevel) * 0.14
+            let targetProK = 0.55 * qualityScore * repFactor * productBoost * proElasticity * frontierBonus * harnessBoost * slaFactor
+            state.subscription.paidProUsersK = max(0.02, state.subscription.paidProUsersK * 0.65 + targetProK * 0.35)
+        } else {
+            state.subscription.paidProUsersK = 0
+        }
+
+        // Revenue = (K * 1000) * monthly fee (scaled realistically for startup cashflow balance)
+        let plusRev = state.subscription.paidPlusUsersK * 1000.0 * plusPrice * 0.88 // ~12% App Store/Stripe payment fee
+        let proRev = state.subscription.paidProUsersK * 1000.0 * proPrice * 0.92
+        let subRev = plusRev + proRev
+
+        // Inference GPU cost of serving Free, Plus, and Pro users!
+        let freeCost = state.subscription.freeActiveUsersK * 2_600.0
+        let plusCost = state.subscription.paidPlusUsersK * 5_800.0
+        let proCost = state.subscription.paidProUsersK * 48_000.0
+        let totalSubCost = (freeCost + plusCost + proCost) * state.inferenceCostMultiplier * state.computeCostDiscountMultiplier
+
+        state.subscription.lastMonthlySubRevenue = subRev
+        state.subscription.lastMonthlySubInferenceCost = totalSubCost
+        return subRev
+    }
+
+    // MARK: - Inbound B2B Model Licensing & Enterprise Client System
+    private func progressB2BClientsAndInquiries() {
+        // 1. Tick pending inquiry deadlines
+        for idx in state.pendingClientInquiries.indices {
+            state.pendingClientInquiries[idx].expiresInMonths -= 1
+        }
+        state.pendingClientInquiries.removeAll { $0.expiresInMonths <= 0 }
+
+        // 2. Tick active contracts, evaluate SLA satisfaction, handle renewals or churn
+        let sla = state.liveSLAStatus
+        var remaining: [ActiveClientContract] = []
+        for var contract in state.activeClientContracts {
+            if state.apiSuspensionMonths > 0 {
+                contract.satisfaction = max(0, contract.satisfaction - 28)
+            } else if sla.level == .outage {
+                contract.satisfaction = max(0, contract.satisfaction - 16)
+            } else if sla.level == .degraded {
+                contract.satisfaction = max(0, contract.satisfaction - 6)
+            } else {
+                contract.satisfaction = min(100, contract.satisfaction + 3.5)
+            }
+
+            contract.monthsRemaining -= 1
+
+            // Severe SLA breach -> early cancellation!
+            if contract.satisfaction < 35 {
+                state.reputation = max(0, state.reputation - 5)
+                addUniqueNews(
+                    key: "b2b_churn_\(contract.clientId)_\(state.totalMonthsPlayed)",
+                    tag: "客户解约",
+                    headline: "SLA 违约风波：\(contract.companyName) 宣布提前终止与 \(state.companyName) 的模型合作！",
+                    detail: "因线上频繁 429 限流/停服导致体验恶化，对方已将业务切回竞争对手，公司声望 -5。",
+                    isBreaking: true
+                )
+                postSocial(
+                    platform: .x,
+                    handle: "@enterprise_saas_news",
+                    content: "大新闻：听说 \(contract.companyName) 忍受不了 \(state.companyName) 的接口限流，连夜把生产流量切走了 😬",
+                    likes: Int.random(in: 2400...11500),
+                    tag: "#SLA翻车"
+                )
+                continue
+            }
+
+            // Contract natural expiry -> high satisfaction auto-renews with +15% expansion!
+            if contract.monthsRemaining <= 0 {
+                if contract.satisfaction >= 72 && state.bestPlayerElo >= 950 {
+                    contract.monthlyFeeUSD = (contract.monthlyFeeUSD * 1.15).rounded()
+                    contract.monthsRemaining = contract.totalMonths
+                    contract.renewalCount += 1
+                    state.reputation = min(100, state.reputation + 2.5)
+                    addUniqueNews(
+                        key: "b2b_renew_\(contract.clientId)_\(contract.renewalCount)",
+                        tag: "大单续约",
+                        headline: "\(contract.companyName) 对 \(contract.modelName) 高度满意，扩容续约 +15%！",
+                        detail: "新月费升至 \(Formatters.currency(contract.monthlyFeeUSD))/月（第 \(contract.renewalCount) 次续签），印证极高 B 端留存率。",
+                        isBreaking: false
+                    )
+                    remaining.append(contract)
+                } else {
+                    addUniqueNews(
+                        key: "b2b_end_\(contract.clientId)_\(state.totalMonthsPlayed)",
+                        tag: "合同到期",
+                        headline: "\(contract.companyName) 的模型授权协议自然到期结束",
+                        detail: "本次合作圆满结束，释放 \(Int(contract.computeLoadK))K 线上推理并发带宽。",
+                        isBreaking: false
+                    )
+                }
+            } else {
+                remaining.append(contract)
+            }
+        }
+        state.activeClientContracts = remaining
+
+        // 3. Spawn fresh inbound B2B inquiries from real-world companies
+        maybeSpawnB2BClientInquiry(forceOnNewRelease: false)
+    }
+
+    func maybeSpawnB2BClientInquiry(forceOnNewRelease: Bool) {
+        guard !state.releasedModels.isEmpty else { return }
+        guard state.pendingClientInquiries.count < 4 else { return }
+
+        let chance = forceOnNewRelease ? 0.92 : min(0.72, 0.28 + state.reputation * 0.0045)
+        guard Double.random(in: 0...1) < chance else { return }
+
+        let activeClientIds = Set(state.activeClientContracts.map { $0.clientId })
+        let pendingClientIds = Set(state.pendingClientInquiries.map { $0.clientId })
+        let practicalBestElo = state.bestPlayerElo
+
+        let eligible = B2BClientProfile.roster.filter { profile in
+            !activeClientIds.contains(profile.id)
+            && !pendingClientIds.contains(profile.id)
+            && practicalBestElo >= profile.minElo
+            && state.safetyAlignment >= profile.minSafety - 10
+        }
+
+        guard let picked = eligible.randomElement() else { return }
+
+        // Match the player's best released model (preferring matching domain if available)
+        let domainMatched = state.releasedModels.filter { picked.preferredDomains.contains($0.domain) }
+        guard let targetModel = (domainMatched.max(by: { $0.eloScore < $1.eloScore }) ?? state.releasedModels.max(by: { $0.eloScore < $1.eloScore })) else {
+            return
+        }
+
+        // Scale offer realistically by Elo strength, Harness level, and Reputation
+        let eloBonusMult = 1.0 + max(0.0, Double(practicalBestElo - picked.minElo) / 360.0)
+        let harnessMult = 1.0 + Double(state.harnessLevel) * 0.08
+        let repMult = 0.85 + (state.reputation / 100.0) * 0.35
+        let domainFitMult = picked.preferredDomains.contains(targetModel.domain) ? 1.15 : 0.95
+        let totalMult = eloBonusMult * harnessMult * repMult * domainFitMult
+
+        let inquiry = ModelClientInquiry(
+            id: UUID(),
+            clientId: picked.id,
+            companyName: picked.companyName,
+            industry: picked.industry,
+            icon: picked.icon,
+            useCaseTitle: picked.useCaseTitle,
+            pitchText: picked.pitchBuilder(targetModel.name),
+            requestedModelId: targetModel.id,
+            requestedModelName: targetModel.name,
+            upfrontFeeUSD: (picked.upfrontFeeUSD * totalMult).rounded(),
+            monthlyFeeUSD: (picked.baseMonthlyFeeUSD * totalMult).rounded(),
+            contractMonths: picked.contractMonths,
+            computeLoadK: picked.computeLoadK,
+            reputationBonus: picked.reputationBonus,
+            regulatoryRelief: picked.regulatoryRelief,
+            expiresInMonths: 3
+        )
+
+        state.pendingClientInquiries.insert(inquiry, at: 0)
+        addUniqueNews(
+            key: "b2b_inq_\(picked.id)_\(state.totalMonthsPlayed)",
+            tag: "商业邀约",
+            headline: "合作敲门：\(picked.companyName) 联系商务团队，希望接入 \(targetModel.name)！",
+            detail: "初步报价：月费 \(Formatters.currency(inquiry.monthlyFeeUSD))/月（\(inquiry.contractMonths) 个月）+ 预付款 \(Formatters.currency(inquiry.upfrontFeeUSD))。前往【商业合作】审批或抬价谈判！",
+            isBreaking: inquiry.monthlyFeeUSD >= 750_000
+        )
+    }
+
+    func b2bCounterOfferChance(for inquiry: ModelClientInquiry) -> Double {
+        let topComp = state.competitors.filter { $0.isActive }.map { $0.arenaElo }.max() ?? 900
+        let eloEdge = Double(state.bestPlayerElo - topComp) / 140.0
+        var chance = 0.42 + (state.reputation / 100.0) * 0.25 + eloEdge * 0.22
+        if state.talents.contains(.visionaryPitcher) { chance += 0.14 }
+        if state.talents.contains(.wallStreetShark) { chance += 0.12 }
+        return min(0.90, max(0.18, chance))
+    }
+
+    func acceptClientInquiry(_ inquiry: ModelClientInquiry, counterOfferHigherPrice: Bool) {
+        guard let idx = state.pendingClientInquiries.firstIndex(where: { $0.id == inquiry.id }) else { return }
+        state.pendingClientInquiries.remove(at: idx)
+
+        var finalMonthly = inquiry.monthlyFeeUSD
+        var finalUpfront = inquiry.upfrontFeeUSD
+
+        if counterOfferHigherPrice {
+            let chance = b2bCounterOfferChance(for: inquiry)
+            if Double.random(in: 0...1) < chance {
+                finalMonthly = (inquiry.monthlyFeeUSD * 1.35).rounded()
+                finalUpfront = (inquiry.upfrontFeeUSD * 1.25).rounded()
+            } else {
+                state.reputation = max(0, state.reputation - 1.5)
+                postSocial(
+                    platform: .x,
+                    handle: "@saas_procurement",
+                    content: "听说 \(inquiry.companyName) 原本想签 \(state.companyName) 的 \(inquiry.requestedModelName)，结果对方临时坐地起价 +35%，直接谈崩转头找竞争对手了 💸",
+                    likes: Int.random(in: 1800...8800),
+                    tag: "#商务谈崩"
+                )
+                save()
+                showToast("抬价 +35% 遭到 \(inquiry.companyName) 拒绝，对方转身离开！")
+                return
+            }
+        }
+
+        let contract = ActiveClientContract(
+            id: UUID(),
+            clientId: inquiry.clientId,
+            companyName: inquiry.companyName,
+            industry: inquiry.industry,
+            icon: inquiry.icon,
+            useCaseTitle: inquiry.useCaseTitle,
+            modelName: inquiry.requestedModelName,
+            monthlyFeeUSD: finalMonthly,
+            monthsRemaining: inquiry.contractMonths,
+            totalMonths: inquiry.contractMonths,
+            computeLoadK: inquiry.computeLoadK,
+            satisfaction: 86,
+            renewalCount: 0
+        )
+
+        state.activeClientContracts.insert(contract, at: 0)
+        state.cash += finalUpfront
+        state.totalB2BDealsSigned += 1
+        state.reputation = min(100, state.reputation + inquiry.reputationBonus)
+        if inquiry.regulatoryRelief > 0 {
+            state.regulatoryPressure = max(0, state.regulatoryPressure - inquiry.regulatoryRelief)
+        }
+
+        let tagPrefix = counterOfferHigherPrice ? "溢价签下" : "重磅签约"
+        addUniqueNews(
+            key: "b2b_signed_\(inquiry.clientId)_\(state.totalMonthsPlayed)",
+            tag: tagPrefix,
+            headline: "\(inquiry.companyName) 官宣全面接入 \(state.companyName) 旗下 \(inquiry.requestedModelName)！",
+            detail: "签约场景：\(inquiry.useCaseTitle)。首付款到账 \(Formatters.currency(finalUpfront))，月费 \(Formatters.currency(finalMonthly))/月（\(inquiry.contractMonths) 个月）。",
+            isBreaking: true
+        )
+        postSocial(
+            platform: .x,
+            handle: "@techcrunch_breaking",
+            content: "BREAKING: \(inquiry.companyName) 正式宣布将 \(state.companyName) 的 \(inquiry.requestedModelName) 接入其核心业务（\(inquiry.useCaseTitle)）！商业化落地再下一城 🚀",
+            likes: Int.random(in: 4500...24000),
+            tag: "#巨头合作"
+        )
+        postSocial(
+            platform: .cnCommunity,
+            handle: "脉脉 · 科技行业观察",
+            content: "卧槽！\(inquiry.companyName) 真签了 \(state.companyName) 的模型授权？这波既有真金白银月费又有背书，估值又要起飞了 📈",
+            likes: Int.random(in: 2800...14500),
+            tag: "#B端大单"
+        )
+
+        checkMilestones()
+        save()
+        showToast("成功签约 \(inquiry.companyName)！预付款 +\(Formatters.currency(finalUpfront)) · 月费 +\(Formatters.currency(finalMonthly))")
+    }
+
+    func declineClientInquiry(_ inquiry: ModelClientInquiry) {
+        state.pendingClientInquiries.removeAll { $0.id == inquiry.id }
+        save()
+        showToast("已婉拒 \(inquiry.companyName) 的模型合作邀约")
+    }
+
+    func terminateClientContract(id: UUID) {
+        guard let idx = state.activeClientContracts.firstIndex(where: { $0.id == id }) else { return }
+        let c = state.activeClientContracts.remove(at: idx)
+        state.reputation = max(0, state.reputation - 3)
+        save()
+        showToast("已提前解约 \(c.companyName)（释放 \(Int(c.computeLoadK))K 推理负载，声望 -3）")
+    }
+
+    func triggerEmergencyScaleOut() {
+        let cost = 180_000.0
+        guard state.cash >= cost else {
+            showToast("现金不足，紧急多云弹性扩容需 \(Formatters.currency(cost))")
+            return
+        }
+        state.cash -= cost
+        state.emergencyScaleOutMonths = max(state.emergencyScaleOutMonths, 3)
+        postSocial(
+            platform: .x,
+            handle: "@\(state.companyName.replacingOccurrences(of: " ", with: ""))_Status",
+            content: "运维通告：我们已紧急拉起多云弹性推理节点（吞吐上限 +55%），当前全线 API 延迟与 429 报错已迅速恢复正常 🟢",
+            likes: Int.random(in: 1400...6200),
+            tag: "#SLA保障"
+        )
+        checkMilestones()
+        save()
+        showToast("已启动 3 个月多云弹性推理扩容（线上吞吐上限 +55%）！")
+    }
+
+    // MARK: - Contextual Reactive Social Buzz (Reacts Directly to Your Live Prices, Clients & SLA!)
+    private func generateReactiveSocialBuzz() {
+        guard !state.releasedModels.isEmpty else { return }
+        let bestModel = state.releasedModels.max(by: { $0.eloScore < $1.eloScore })?.name ?? "\(state.companyName) 旗舰版"
+        let sla = state.liveSLAStatus
+
+        // Priority 1: SLA Outage complaints!
+        if sla.level == .outage {
+            postSocial(
+                platform: .x,
+                handle: "@angry_plus_sub",
+                content: "Status Page 又全红了（可用率 \(String(format: "%.1f%%", sla.uptimePct))）！我每月交着 $\(state.subscription.plusMonthlyPriceUSD) 订阅费结果晚高峰全是 429 和转圈圈 😡",
+                likes: Int.random(in: 3600...18000),
+                tag: "#API宕机"
+            )
+            return
+        }
+
+        // Priority 2: Active B2B client real-world sightings!
+        if let client = state.activeClientContracts.randomElement(), Double.random(in: 0...1) < 0.42 {
+            let templates: [(SocialPlatform, String, String, String)] = [
+                (.x, "@product_teardown", "刚更新了 \(client.companyName) 客户端，抓包发现底层接口已经切到 \(state.companyName) 的 \(client.modelName) 了，速度快了一倍！🔥", "#生态落地"),
+                (.hackerNews, "b2b_observer", "听说 \(client.companyName) 在 \(client.useCaseTitle) 上全面换装了 \(client.modelName)，看来 \(state.companyName) 的企业级 SLA 确实经受住了考验。", "#企业案例"),
+                (.cnCommunity, "知乎 · 产品体验师", "实测 \(client.companyName) 新版 AI 功能：背后调用的居然是 \(state.companyName) 的 \(client.modelName)！体验丝滑，大厂选型眼光真毒。", "#合作实测")
+            ]
+            if let pick = templates.randomElement() {
+                postSocial(platform: pick.0, handle: pick.1, content: pick.2, likes: Int.random(in: 2200...14000), tag: pick.3)
+                return
+            }
+        }
+
+        // Priority 3: Consumer subscription fee debates ($8-$40 Plus / $60-$300 Pro)!
+        let plusP = state.subscription.plusMonthlyPriceUSD
+        let proP = state.subscription.proMonthlyPriceUSD
+        if Double.random(in: 0...1) < 0.55 {
+            if plusP <= 12 {
+                postSocial(
+                    platform: .reddit,
+                    handle: "u/budget_dev",
+                    content: "\(state.companyName) Plus 只收 $\(plusP)/月，简直是 AI 界的拼多多价格屠夫！我已经把 $20 的竞品全退了 💸",
+                    likes: Int.random(in: 2600...13500),
+                    tag: "#性价比之王"
+                )
+            } else if plusP >= 30 {
+                postSocial(
+                    platform: .x,
+                    handle: "@sub_critic",
+                    content: "\(state.companyName) Plus 月费敢收 $\(plusP)/月？虽然 \(bestModel) 确实强，但普通用户钱包真扛不住啊 😭",
+                    likes: Int.random(in: 2400...12000),
+                    tag: "#订阅太贵"
+                )
+            } else if proP >= 200 && state.subscription.paidProUsersK > 0.05 {
+                postSocial(
+                    platform: .hackerNews,
+                    handle: "staff_quant",
+                    content: "花 $\(proP)/月 订了 \(state.companyName) Pro 会员，每天让 \(bestModel) 帮我跑全天候代码与论文推理，老板已经同意全组报销！",
+                    likes: Int.random(in: 1900...9400),
+                    tag: "#Pro值回票价"
+                )
+            } else if let closed = state.releasedModels.first(where: { $0.license == .closedAPI }) {
+                let pStr = String(format: "$%.2f", closed.effectiveApiPricePer1M)
+                postSocial(
+                    platform: .x,
+                    handle: "@api_bench_bot",
+                    content: "实时对比：\(closed.name) 商业 API 报价 \(pStr)/1M Token，吞吐 \(Int(closed.tokensPerSec)) tok/s，今天开发者社区讨论度飙升！",
+                    likes: Int.random(in: 1800...9600),
+                    tag: "#API行情"
+                )
+            }
+        }
+    }
 }
+
 

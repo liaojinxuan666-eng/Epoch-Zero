@@ -89,10 +89,12 @@ struct CompanyReportSheet: View {
                             .font(.system(size: 13, weight: .black, design: .monospaced))
                             .foregroundColor(TerminalTheme.accentGreen)
                     }
-                    pnlRow("闭源商业 API / 订阅", pnl.modelAPIRevenue, TerminalTheme.accentGreen)
+                    pnlRow("闭源商业 API Token 调用", pnl.modelAPIRevenue, TerminalTheme.accentGreen)
+                    pnlRow("C 端 Plus / Pro 会员订阅", pnl.subscriptionRevenue, TerminalTheme.accentCyan)
+                    pnlRow("B2B 外部企业模型授权大单", pnl.b2bLicensingRevenue, TerminalTheme.accentAmber)
                     pnlRow("开源/开放权重商业化", pnl.modelOpenRevenue, TerminalTheme.accentCyan)
                     pnlRow("自研 AI 商业产品线", pnl.commercialProductRevenue, TerminalTheme.accentPurple)
-                    pnlRow("世界 500 强私有化大单", pnl.enterpriseContractRevenue, TerminalTheme.accentAmber)
+                    pnlRow("商务谈判企业私有化大单", pnl.enterpriseContractRevenue, TerminalTheme.accentAmber)
                     pnlRow("端侧 NPU 硬件专利费", pnl.hardwareRoyaltyRevenue, TerminalTheme.accentGreen)
                 }
             }
