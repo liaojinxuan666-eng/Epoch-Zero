@@ -69,7 +69,7 @@ final class GameEngine: ObservableObject {
     @Published var toastMessage: String? = nil
 
     private let events: [HistoricalEvent]
-    private let saveKey = "epoch_zero_save_v10"
+    private let saveKey = "epoch_zero_save_v11"
 
     init() {
         self.events = DataLoader.loadHistoricalEvents()
@@ -198,7 +198,61 @@ final class GameEngine: ObservableObject {
         save()
     }
 
-    // MARK: - Turn Progression (1 Month)
+    // MARK: - Exact Calendar Time Progression (7 / 15 / 30 Days)
+    func setTimeStep(days: Int) {
+        state.timeStepDays = [7, 15, 30].contains(days) ? days : 15
+        save()
+    }
+
+    private func daysInMonth(year: Int, month: Int) -> Int {
+        switch month {
+        case 1, 3, 5, 7, 8, 10, 12: return 31
+        case 4, 6, 9, 11: return 30
+        case 2:
+            let leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+            return leap ? 29 : 28
+        default: return 30
+        }
+    }
+
+    func advanceTime() {
+        guard !state.isBankrupt else { return }
+        let step = max(1, state.timeStepDays)
+        state.socialPostCooldownDays = max(0, state.socialPostCooldownDays - step)
+
+        var newDay = state.day + step
+        var crossedMonth = false
+        let dim = daysInMonth(year: state.year, month: state.month)
+        if newDay > dim {
+            newDay -= dim
+            crossedMonth = true
+        }
+        state.day = newDay
+
+        if crossedMonth {
+            advanceMonth()
+        } else {
+            // Mid-month fractional training progress & fresh social pulse
+            if var job = state.activeTraining, job.stage == .pretraining {
+                let frac = Double(step) / 30.0
+                let stepCompute = state.effectiveComputePerMonth * job.architecture.computeEfficiency * state.hq.engineeringSpeedMultiplier * state.culture.speedMultiplier * frac
+                job.completedCompute += stepCompute
+                let p = job.progress
+                job.currentLoss = max(1.05, 4.2 * pow(0.30, p))
+                if job.completedCompute >= job.totalComputeNeeded {
+                    job.completedCompute = job.totalComputeNeeded
+                    job.stage = .awaitingMidTraining
+                    showPipelineSheet = true
+                    showToast("预训练提前收敛！进入阶段 2/5 中期退火决策")
+                }
+                state.activeTraining = job
+            }
+            generateAmbientSocialPost()
+            save()
+        }
+    }
+
+    // MARK: - Turn Progression (Monthly Settlement)
     func advanceMonth() {
         guard !state.isBankrupt else { return }
 
@@ -209,6 +263,8 @@ final class GameEngine: ObservableObject {
         } else {
             state.month += 1
         }
+        let dim = daysInMonth(year: state.year, month: state.month)
+        if state.day > dim { state.day = dim }
 
         // Reset monthly GPU supply quotas & refresh finite talent market
         state.monthlyGPUBought = [:]
@@ -258,8 +314,9 @@ final class GameEngine: ObservableObject {
             state.regulatoryPressure = max(0, state.regulatoryPressure - 2.0)
             state.safetyAlignment = min(100, state.safetyAlignment + 1.0)
         }
-        if state.bestPlayerElo >= 1180 {
-            var growth = state.safetyAlignment < 50 ? 3.0 : 1.5
+        if state.bestPlayerElo >= 1220 {
+            var growth = state.safetyAlignment < 50 ? 2.5 : 1.2
+            if state.year < 2023 { growth *= 0.35 }
             if state.talents.contains(.policyDiplomat) { growth *= 0.65 }
             state.regulatoryPressure = min(100, state.regulatoryPressure + growth)
         }
@@ -962,18 +1019,21 @@ final class GameEngine: ObservableObject {
     }
 
     private func maybeTriggerDynamicIndustryEvent() {
-        guard state.totalMonthsPlayed >= 2, Double.random(in: 0...1) < 0.30 else { return }
+        guard state.totalMonthsPlayed >= 3, Double.random(in: 0...1) < 0.24 else { return }
 
-        if state.safetyAlignment < 48 && Double.random(in: 0...1) < 0.45 {
+        let isLateFrontier = state.year >= 2023 || state.bestPlayerElo >= 1220
+        let sageMult = state.talents.contains(.alignmentSage) ? 0.35 : 1.0
+        if isLateFrontier && state.safetyAlignment < 42 && Double.random(in: 0...1) < (0.28 * sageMult) {
             triggerRogueAIEvent()
             return
         }
-        if state.regulatoryPressure > 58 && Double.random(in: 0...1) < 0.45 {
+        if isLateFrontier && state.regulatoryPressure > 65 && Double.random(in: 0...1) < 0.30 {
             triggerGovLimitEvent()
             return
         }
 
-        let roll = Int.random(in: 0...9)
+        // Before 2023 / frontier Elo, steer away from rogue AI & gov iron-fist events (rolls 3...8)
+        let roll = isLateFrontier ? Int.random(in: 0...9) : Int.random(in: 3...8)
         switch roll {
         case 0:
             triggerRogueAIEvent()
@@ -1447,6 +1507,7 @@ final class GameEngine: ObservableObject {
             baseCap = Int(Double(baseCap) * 1.4)
         }
         if state.unlockedHardwareTechs.contains(.customNVL72Rack) { baseCap = Int(Double(baseCap) * 1.5) }
+        if gpu.isHuaweiDomestic && state.hq == .beijingHangzhou { baseCap *= 2 }
         let bought = state.monthlyGPUBought[gpu.rawValue] ?? 0
         return max(0, baseCap - bought)
     }
@@ -1457,6 +1518,7 @@ final class GameEngine: ObservableObject {
             price *= 0.85
         }
         price *= (1.0 - state.gpuNegotiatedDiscount)
+        if gpu.isHuaweiDomestic && state.hq == .beijingHangzhou { price *= 0.90 }
         return price
     }
 
@@ -1501,10 +1563,16 @@ final class GameEngine: ObservableObject {
         arch: ModelArchitecture,
         scale: ParameterScale,
         data: DataStrategy,
-        multimodal: [MultimodalCapability] = []
+        multimodal: [MultimodalCapability] = [],
+        precision: TrainingPrecision = .bf16Balanced,
+        tokenBudget: TrainingTokenBudget = .standardChinchilla
     ) {
         guard state.activeTraining == nil else {
             showToast("当前已有模型在研发管线中，请先完成或发布")
+            return
+        }
+        guard state.researchers >= scale.minResearchers else {
+            showToast("研发人力不足！训练 \(scale.rawValue) 规模模型至少需要 \(scale.minResearchers) 名算法研究员（当前 \(state.researchers) 名）")
             return
         }
         if scale.requiresGovClearance && state.regulatoryPressure >= 65 {
@@ -1532,7 +1600,7 @@ final class GameEngine: ObservableObject {
         let finalName = trimmed.isEmpty ? "\(state.companyName.split(separator: " ").first ?? "Model")-\(state.releasedModels.count + 1)" : trimmed
 
         let mmComputeMult = 1.0 + multimodal.reduce(0.0) { $0 + $1.trainingComputeOverhead }
-        let totalNeeded = scale.computeRequired * domain.computeMultiplier * mmComputeMult
+        let totalNeeded = scale.computeRequired * domain.computeMultiplier * mmComputeMult * precision.computeMultiplier * tokenBudget.computeMultiplier
         state.activeTraining = ActiveTrainingJob(
             id: UUID(),
             name: finalName,
@@ -1541,6 +1609,8 @@ final class GameEngine: ObservableObject {
             architecture: arch,
             scale: scale,
             dataStrategy: data,
+            precision: precision,
+            tokenBudget: tokenBudget,
             totalComputeNeeded: totalNeeded,
             completedCompute: 0,
             currentLoss: 4.2,
@@ -2297,8 +2367,8 @@ final class GameEngine: ObservableObject {
             let mathBonus = state.unlockedTechs.contains(.grpoFramework) ? 4 : 0
             let codingSpec = Int(((model.benchmarks.sweBench - 74.0) * 0.35).rounded())
             let mathSpec = Int(((model.benchmarks.mathScore - 74.0) * 0.35).rounded())
-            let coding = min(98, max(10, intel + codingSpec + codingBonus))
-            let math = min(98, max(10, intel + mathSpec + mathBonus))
+            let coding = min(98, max(10, intel + codingSpec + codingBonus + model.architecture.aaCodingBonus))
+            let math = min(98, max(10, intel + mathSpec + mathBonus + model.architecture.aaMathBonus))
             let basePrice = model.license == .closedAPI ? model.pricing.blendedPricePer1M : 0.45
             let price = max(0.15, basePrice * state.inferenceCostMultiplier)
             entries.append(
@@ -2342,7 +2412,7 @@ final class GameEngine: ObservableObject {
         let redTeamPassed = (job.redTeamChoice == .deepAudit)
 
         var rawElo = job.scale.baseEloPotential * job.architecture.qualityMultiplier
-        rawElo += job.dataStrategy.eloBonus
+        rawElo += job.dataStrategy.eloBonus + job.precision.eloBonus + job.tokenBudget.eloBonus
         rawElo += Double(midStrategy.eloDelta + sftStrategy.eloDelta + postStrategy.eloDelta)
         if state.unlockedTechs.contains(.syntheticVerifier) { rawElo += 35 }
         rawElo += min(95.0, job.qualityAccumulation * 9.5)
@@ -2832,6 +2902,48 @@ final class GameEngine: ObservableObject {
         change = min(0.28, max(-0.22, change))
         state.companySharePrice = max(2.0, prev * (1.0 + change))
         state.companyLastShareChangePct = change * 100.0
+    }
+
+
+    // MARK: - Official Company Social Media Posting (Player Can Post & Spark Replies!)
+    func publishOfficialSocialPost(platform: SocialPlatform, content: String, tag: String, styleIndex: Int) {
+        guard state.socialPostCooldownDays == 0 else {
+            showToast("官号发帖冷却中，还需 \(state.socialPostCooldownDays) 天")
+            return
+        }
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            showToast("请输入要发布的宣传或回应文案")
+            return
+        }
+
+        state.socialPostCooldownDays = 15
+        let viralMult = state.talents.contains(.viralMarketer) ? 1.4 : 1.0
+        let baseLikes = Int(Double(Int.random(in: 2400...14500)) * viralMult)
+        let handle = platform == .x ? "@\(state.companyName.replacingOccurrences(of: " ", with: ""))_AI" : "\(state.companyName) 官方"
+        postSocial(platform: platform, handle: handle, content: trimmed, likes: baseLikes, tag: tag)
+
+        // Apply tangible PR / community impact + spawn 2 netizen replies!
+        switch styleIndex {
+        case 0: // 神秘预告
+            state.nextLaunchHypeBonus = min(2.2, state.nextLaunchHypeBonus + 0.14 * viralMult)
+            postSocial(platform: platform, handle: "@ai_detective", content: "又开始打哑谜了！\(state.companyName) 这条动态绝对是在暗示冷库里的下一代模型，坐等发布会！🍓🔥", likes: Int.random(in: 1100...6500), tag: "#网友热评")
+        case 1: // 晒跑分
+            state.reputation = min(100, state.reputation + 2.5)
+            state.githubStars += Int(1_200 * viralMult)
+            postSocial(platform: platform, handle: "u/benchmark_nerd", content: "刚看到 \(state.companyName) 官方晒的实测数据，只要不是刷榜，这代差确实有点吓人！", likes: Int.random(in: 900...5200), tag: "#网友热评")
+        case 2: // 开源干货
+            state.githubStars += Int(2_800 * viralMult)
+            state.reputation = min(100, state.reputation + 3.0)
+            postSocial(platform: .github, handle: "oss_contributor", content: "Respect！\(state.companyName) 官号直接把工程细节和踩坑笔记发出来了，已一键三连 Star！", likes: Int.random(in: 1200...5800), tag: "#开源口碑")
+        default: // 自由发言 / 硬刚回应
+            state.reputation = min(100, state.reputation + 2.0)
+            state.nextLaunchHypeBonus = min(2.2, state.nextLaunchHypeBonus + 0.10 * viralMult)
+            postSocial(platform: platform, handle: "@silicon_gossip", content: "\(state.companyName) 官方亲自下场发声了！转发区已经彻底吵翻，流量直接拉满 🍿", likes: Int.random(in: 1500...8200), tag: "#吃瓜热议")
+        }
+
+        save()
+        showToast("官号动态已全网发布，引发网友热议！")
     }
 
 }

@@ -9,6 +9,8 @@ struct TrainModelSheet: View {
     @State private var selectedArch: ModelArchitecture = .lstm
     @State private var selectedScale: ParameterScale = .p100M
     @State private var selectedData: DataStrategy = .curatedCode
+    @State private var selectedPrecision: TrainingPrecision = .bf16Balanced
+    @State private var selectedTokenBudget: TrainingTokenBudget = .standardChinchilla
     @State private var selectedMultimodal: Set<MultimodalCapability> = []
 
     var body: some View {
@@ -22,6 +24,8 @@ struct TrainModelSheet: View {
                         multimodalCard
                         architectureCard
                         scaleCard
+                        precisionCard
+                        tokenBudgetCard
                         dataCard
                         summaryAndLaunchCard
                     }
@@ -39,7 +43,7 @@ struct TrainModelSheet: View {
                 if let latest = engine.state.unlockedArchitectures.last {
                     selectedArch = latest
                 }
-                                let codenames = ["Project Orion", "Project Strawberry", "Project Q-Star", "Project Nova", "Project Titan", "Project Nebula", "Project Zenith", "Project Aurora"]
+                let codenames = ["Project Orion", "Project Strawberry", "Project Q-Star", "Project Nova", "Project Titan", "Project Nebula", "Project Zenith", "Project Aurora"]
                 let idx = (engine.state.releasedModels.count + engine.state.modelVault.count) % codenames.count
                 modelName = codenames[idx]
             }
@@ -142,17 +146,39 @@ struct TrainModelSheet: View {
     private var architectureCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 8) {
-                Text("选择底层架构（可在研发中心解锁更多）")
+                Text("选择底层架构（直观影响 AA 综合/代码/数学/速度）")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(TerminalTheme.accentCyan)
                 ForEach(engine.state.unlockedArchitectures) { arch in
-                    selectionRow(
-                        title: arch.rawValue,
-                        subtitle: arch.description,
-                        isSelected: selectedArch == arch,
-                        accent: TerminalTheme.accentCyan
-                    ) {
+                    Button {
                         selectedArch = arch
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(arch.rawValue)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(.white)
+                                Spacer()
+                                Text("效率 \(String(format: "%.2fx", arch.computeEfficiency))")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(TerminalTheme.accentAmber)
+                            }
+                            Text(arch.aaAdvantageSummary)
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundColor(TerminalTheme.accentGreen)
+                            Text(arch.description)
+                                .font(.system(size: 11))
+                                .foregroundColor(TerminalTheme.textSecondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(selectedArch == arch ? TerminalTheme.accentCyan.opacity(0.2) : TerminalTheme.background)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9)
+                                .stroke(selectedArch == arch ? TerminalTheme.accentCyan : TerminalTheme.border, lineWidth: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
                 }
             }
@@ -162,24 +188,34 @@ struct TrainModelSheet: View {
     private var scaleCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 8) {
-                Text("参数规模（决定所需总算力与上限）")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(TerminalTheme.accentCyan)
+                HStack {
+                    Text("参数规模（需满足算法研究员门槛）")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(TerminalTheme.accentCyan)
+                    Spacer()
+                    Text("当前 \(engine.state.researchers) 研究员")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                }
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(ParameterScale.allCases) { scale in
+                        let enoughStaff = engine.state.researchers >= scale.minResearchers
                         Button {
                             selectedScale = scale
                         } label: {
                             VStack(spacing: 2) {
                                 Text(scale.rawValue)
                                     .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                    .foregroundColor(enoughStaff ? .white : TerminalTheme.textSecondary)
                                 Text("\(Int(scale.computeRequired))U")
                                     .font(.system(size: 10, design: .monospaced))
                                     .foregroundColor(TerminalTheme.textSecondary)
+                                Text("需\(scale.minResearchers)人")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .foregroundColor(enoughStaff ? TerminalTheme.accentGreen : TerminalTheme.accentRed)
                             }
-                            .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
+                            .padding(.vertical, 8)
                             .background(selectedScale == scale ? TerminalTheme.accentCyan.opacity(0.25) : TerminalTheme.background)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 9)
@@ -187,6 +223,46 @@ struct TrainModelSheet: View {
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 9))
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    private var precisionCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("训练精度与优化器策略")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(TerminalTheme.accentGreen)
+                ForEach(TrainingPrecision.allCases) { p in
+                    selectionRow(
+                        title: p.rawValue,
+                        subtitle: p.summary,
+                        isSelected: selectedPrecision == p,
+                        accent: TerminalTheme.accentGreen
+                    ) {
+                        selectedPrecision = p
+                    }
+                }
+            }
+        }
+    }
+
+    private var tokenBudgetCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("预训练 Token 规模与过训练比例")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(TerminalTheme.accentPurple)
+                ForEach(TrainingTokenBudget.allCases) { tb in
+                    selectionRow(
+                        title: tb.rawValue,
+                        subtitle: tb.summary,
+                        isSelected: selectedTokenBudget == tb,
+                        accent: TerminalTheme.accentPurple
+                    ) {
+                        selectedTokenBudget = tb
                     }
                 }
             }
@@ -215,9 +291,12 @@ struct TrainModelSheet: View {
 
     private var summaryAndLaunchCard: some View {
         let mmMult = 1.0 + selectedMultimodal.reduce(0.0) { $0 + $1.trainingComputeOverhead }
-        let totalNeeded = selectedScale.computeRequired * selectedDomain.computeMultiplier * mmMult
+        let totalNeeded = selectedScale.computeRequired * selectedDomain.computeMultiplier * mmMult * selectedPrecision.computeMultiplier * selectedTokenBudget.computeMultiplier
         let monthlyPower = max(1.0, engine.state.effectiveComputePerMonth * selectedArch.computeEfficiency * engine.state.hq.engineeringSpeedMultiplier)
         let estMonths = max(1, Int(ceil(totalNeeded / monthlyPower)))
+        let estElo = Int((selectedScale.baseEloPotential * selectedArch.qualityMultiplier + selectedData.eloBonus + selectedPrecision.eloBonus + selectedTokenBudget.eloBonus + Double(engine.state.harnessEloBonus)).rounded())
+        let estAA = min(98, max(12, Int(((Double(estElo) - engine.state.aaBenchmarkBaseElo) / 9.2).rounded())))
+        let enoughStaff = engine.state.researchers >= selectedScale.minResearchers
 
         return VStack(spacing: 12) {
             GlassCard {
@@ -226,9 +305,17 @@ struct TrainModelSheet: View {
                         Text("预计基座预训练周期")
                             .foregroundColor(TerminalTheme.textSecondary)
                         Spacer()
-                        Text("\(estMonths) 个月")
-                            .font(.system(size: 14, weight: .bold, design: .monospaced))
+                        Text("\(estMonths) 个月（总需 \(Int(totalNeeded)) U）")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
                             .foregroundColor(estMonths > 12 ? TerminalTheme.accentAmber : TerminalTheme.accentGreen)
+                    }
+                    HStack {
+                        Text("当前题库预估 AA 综合")
+                            .foregroundColor(TerminalTheme.textSecondary)
+                        Spacer()
+                        Text("约 AA \(estAA)（代码 \(selectedArch.aaCodingBonus >= 0 ? "+" : "")\(selectedArch.aaCodingBonus) · 数学 \(selectedArch.aaMathBonus >= 0 ? "+" : "")\(selectedArch.aaMathBonus)）")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundColor(TerminalTheme.accentCyan)
                     }
                     HStack {
                         Text("前置数据筹备费")
@@ -249,18 +336,21 @@ struct TrainModelSheet: View {
                     arch: selectedArch,
                     scale: selectedScale,
                     data: selectedData,
-                    multimodal: Array(selectedMultimodal)
+                    multimodal: Array(selectedMultimodal),
+                    precision: selectedPrecision,
+                    tokenBudget: selectedTokenBudget
                 )
                 dismiss()
             } label: {
-                Text("启动【\(selectedDomain.shortBadge)】预训练 (阶段 1/5)")
+                Text(enoughStaff ? "启动【\(selectedDomain.shortBadge)】预训练 (阶段 1/5)" : "算法研究员不足（需 ≥\(selectedScale.minResearchers) 人）")
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(.black)
+                    .foregroundColor(enoughStaff ? .black : TerminalTheme.textSecondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(TerminalTheme.accentCyan)
+                    .background(enoughStaff ? TerminalTheme.accentCyan : TerminalTheme.surfaceElevated)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
+            .disabled(!enoughStaff)
         }
     }
 

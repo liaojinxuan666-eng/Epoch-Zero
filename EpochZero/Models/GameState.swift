@@ -17,7 +17,10 @@ struct GameState: Codable {
     // Time (Default Jan 2017)
     var year: Int = 2017
     var month: Int = 1
+    var day: Int = 15
+    var timeStepDays: Int = 15
     var totalMonthsPlayed: Int = 0
+    var socialPostCooldownDays: Int = 0
 
     // Financials & Stock Market
     var cash: Double = 900_000
@@ -127,7 +130,7 @@ struct GameState: Codable {
     var achievedAGI: Bool = false
 
     var dateString: String {
-        String(format: "%d年%02d月", year, month)
+        String(format: "%d.%02d.%02d", year, month, day)
     }
 
     var aaBenchmarkSuiteName: String {

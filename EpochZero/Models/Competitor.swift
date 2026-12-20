@@ -109,6 +109,42 @@ struct Competitor: Codable, Identifiable {
             if ym >= 202405 { return "DeepSeek-V2 MoE" }
             return "DeepSeek LLM"
 
+        case "alibaba":
+            if ym >= 203006 { return "Qwen 5 Omni" }
+            if ym >= 202805 { return "Qwen 4 Ultra" }
+            if ym >= 202608 { return "Qwen3.5-Max" }
+            if ym >= 202504 { return "Qwen3-235B" }
+            if ym >= 202409 { return "Qwen2.5-Max" }
+            return "Qwen-72B"
+
+        case "moonshot":
+            if ym >= 202906 { return "Kimi K5 Apex" }
+            if ym >= 202708 { return "Kimi K4 Ultra" }
+            if ym >= 202610 { return "Kimi K3.1 Pro" }
+            if ym >= 202507 { return "Kimi K2" }
+            if ym >= 202501 { return "Kimi k1.5" }
+            return "Kimi Chat 200K"
+
+        case "bytedance":
+            if ym >= 202908 { return "Seed-4 Omni" }
+            if ym >= 202709 { return "Seed-3 Ultra" }
+            if ym >= 202605 { return "Seed-2.0 Pro" }
+            if ym >= 202504 { return "Seed-Thinking" }
+            return "Doubao-1.5-Pro"
+
+        case "zhipu":
+            if ym >= 202905 { return "GLM-6 Sovereign" }
+            if ym >= 202704 { return "GLM-5 Ultra" }
+            if ym >= 202508 { return "GLM-4.5" }
+            if ym >= 202401 { return "GLM-4" }
+            return "GLM-130B"
+
+        case "minimax":
+            if ym >= 202808 { return "MiniMax-M3" }
+            if ym >= 202606 { return "MiniMax-M2" }
+            if ym >= 202506 { return "MiniMax-M1" }
+            return "MiniMax-01 (4M)"
+
         default:
             return flagshipModel
         }
@@ -157,6 +193,36 @@ struct Competitor: Codable, Identifiable {
                 entryYear: 2023, entryMonth: 11, prefersOpenSource: true,
                 flagshipModel: "DeepSeek LLM", arenaElo: 1165,
                 valuationBillions: 0.8, reputation: 52, monthlyGrowthRate: 7.0, isActive: false
+            ),
+            Competitor(
+                id: "alibaba", name: "阿里巴巴 (Qwen)", hq: "杭州",
+                entryYear: 2023, entryMonth: 4, prefersOpenSource: true,
+                flagshipModel: "Qwen-72B", arenaElo: 1145,
+                valuationBillions: 18.0, reputation: 68, monthlyGrowthRate: 6.6, isActive: false
+            ),
+            Competitor(
+                id: "moonshot", name: "月之暗面 (Kimi)", hq: "北京",
+                entryYear: 2023, entryMonth: 10, prefersOpenSource: true,
+                flagshipModel: "Kimi Chat 200K", arenaElo: 1150,
+                valuationBillions: 3.2, reputation: 60, monthlyGrowthRate: 6.4, isActive: false
+            ),
+            Competitor(
+                id: "bytedance", name: "字节跳动 (Seed)", hq: "北京 / 新加坡",
+                entryYear: 2023, entryMonth: 8, prefersOpenSource: false,
+                flagshipModel: "Doubao-1.5-Pro", arenaElo: 1140,
+                valuationBillions: 25.0, reputation: 64, monthlyGrowthRate: 6.5, isActive: false
+            ),
+            Competitor(
+                id: "zhipu", name: "智谱 AI (GLM)", hq: "北京",
+                entryYear: 2022, entryMonth: 8, prefersOpenSource: true,
+                flagshipModel: "GLM-130B", arenaElo: 1090,
+                valuationBillions: 2.5, reputation: 58, monthlyGrowthRate: 5.8, isActive: false
+            ),
+            Competitor(
+                id: "minimax", name: "MiniMax (稀宇)", hq: "上海",
+                entryYear: 2023, entryMonth: 6, prefersOpenSource: true,
+                flagshipModel: "MiniMax-01 (4M)", arenaElo: 1135,
+                valuationBillions: 3.0, reputation: 56, monthlyGrowthRate: 6.0, isActive: false
             )
         ]
     }

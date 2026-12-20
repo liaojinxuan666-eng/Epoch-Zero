@@ -114,6 +114,29 @@ enum SocialCommentBank {
             SocialTemplate(key: "reddit_safety_bypass", platform: .reddit, handle: "u/redteam_pro", content: "试着用 Base64 编码加诗歌体诱导 \(bestModel) 输出危险指令，结果它反手给我科普了一遍网络安全法规，红队没白做！", minLikes: 2250, maxLikes: 9900, tag: "#安全护栏"),
             SocialTemplate(key: "hn_looped_depth", platform: .hackerNews, handle: "deep_scaling", content: "Looped Transformer 证明了“测试时思考深度”可以部分替代参数暴增，以后手机端跑出顶级推理智力不是梦。", minLikes: 2550, maxLikes: 11200, tag: "#递归深度"),
             SocialTemplate(key: "x_investor_fomo", platform: .x, handle: "@sandhill_vc", content: "Sand Hill Road 今天全在打听 \(company) 下一轮融资额度，据说上次拍桌谈崩那家 VC 现在肠子都悔青了 😂", minLikes: 3950, maxLikes: 17900, tag: "#VC抢额度")
+,
+
+            // --- Real-World X / Reddit / HN / 知乎 热点生态热帖 (+45条) ---
+            SocialPostTemplate(key: "x_agi_internal", platform: .x, handle: "@sama_parody", content: "刚看到有人发推说‘AGI 已在内部达成’，评论区全在刷：先把我这行 CSS 居中写对再说 😂", minLikes: 4800, maxLikes: 24000, tag: "#AGI梗"),
+            SocialPostTemplate(key: "x_dumber_overnight", platform: .x, handle: "@cursor_addict", content: "是我的错觉吗？\(bestModel) 昨晚是不是偷偷降智量化了？昨天还能一次过单测，今天非要给我删库重来 😭", minLikes: 2900, maxLikes: 15000, tag: "#模型降智玄学"),
+            SocialPostTemplate(key: "x_qwen_3am", platform: .x, handle: "@openweights_fan", content: "阿里巴巴 Qwen 团队是不是全员住在美国西海岸时区？每次都是北京时间凌晨 3 点扔个开源核弹出来，打工人还睡不睡了！🔥", minLikes: 6200, maxLikes: 29000, tag: "#Qwen凌晨发模型"),
+            SocialPostTemplate(key: "x_kimi_longctx", platform: .x, handle: "@research_grind", content: "把 300 页财报 PDF 一次性甩给月之暗面 Kimi 和 \(bestModel) 对比，长上下文大海捞针准确率已经卷到小数点后两位了。", minLikes: 2100, maxLikes: 9800, tag: "#长上下文"),
+            SocialPostTemplate(key: "x_vibecoding_debt", platform: .x, handle: "@senior_staff_eng", content: "用 AI Vibe Coding 15 分钟写完一个全栈 SaaS，然后花了整整 4 天修它自己编造的鉴权漏洞……这就是 2026 程序员日常。", minLikes: 8500, maxLikes: 38000, tag: "#VibeCoding"),
+            SocialPostTemplate(key: "x_benchmaxxing", platform: .x, handle: "@eval_skeptic", content: "某些模型在公开测试集上 AA 刷到 90+，结果我让它写个稍微冷门点的 Swift 宏直接胡言乱语。求求别再刷题库了！", minLikes: 5400, maxLikes: 22000, tag: "#刷榜争议"),
+            SocialPostTemplate(key: "x_200_sub", platform: .x, handle: "@indie_builder", content: "咬牙开了 $200/月 的 Pro 订阅，结果发现 80% 的日常需求拿 \(company) 的轻量模型 + 本地部署就够了，血亏。", minLikes: 3600, maxLikes: 16000, tag: "#订阅刺客"),
+            SocialPostTemplate(key: "x_leather_jacket", platform: .x, handle: "@gpu_rich_club", content: "老黄又穿着那件皮衣上台喊 ‘The more you buy, the more you save’，台下所有 AI CEO 一边鼓掌一边看自己快见底的银行余额 💸", minLikes: 9200, maxLikes: 42000, tag: "#老黄皮衣"),
+            SocialPostTemplate(key: "x_ascend_cann", platform: .cnCommunity, handle: "知乎 · 算子工程师", content: "实测华为昇腾 Ascend 910C 跑万卡 MoE 预训练：CANN 算子适配前期确实掉头发，但跑通后彻底告别老美禁令卡脖子，京杭团队狂喜！", minLikes: 3200, maxLikes: 14500, tag: "#国产算力"),
+            SocialPostTemplate(key: "x_claude_limit", platform: .x, handle: "@ship_fast_dev", content: "写代码写到最关键的重构步骤，弹窗提示‘您已达到 5 小时用量上限，请 3 小时后再试’——我直接原地切到 \(bestModel) API！", minLikes: 7100, maxLikes: 31000, tag: "#限流崩溃"),
+            SocialPostTemplate(key: "x_911_vs_99", platform: .x, handle: "@ai_qa_tester", content: "2026 年了，我测任何新模型的第一句依然是：‘9.11 和 9.9 哪个大？strawberry 里有几个 r？’ 经典永不过时 🍓", minLikes: 4100, maxLikes: 19000, tag: "#草莓测试"),
+            SocialPostTemplate(key: "x_muon_opt", platform: .x, handle: "@ml_papers_daily", content: "刚复现了 Muon 二阶优化器训练 7B 模型，收敛速度比 AdamW 快了一大截！看来今年大家都要卷优化器和过训练了。", minLikes: 2800, maxLikes: 12000, tag: "#Muon优化器"),
+            SocialPostTemplate(key: "x_linkedin_slop", platform: .reddit, handle: "u/tired_of_slop", content: "现在的 LinkedIn 和 X 上 90% 的长文都是‘🚀 深入探讨：为什么 XX 将彻底改变一切’——一眼 AI 味，求模型厂商加个去味按钮。", minLikes: 4400, maxLikes: 18500, tag: "#AI味"),
+            SocialPostTemplate(key: "hn_local_mac", platform: .hackerNews, handle: "m4_max_user", content: "在 128GB 内存的 Mac Studio 上跑 4-bit 量化开源模型，吐字速度 65 tok/s，彻底断网写代码的感觉太爽了。", minLikes: 1900, maxLikes: 8400, tag: "#本地部署"),
+            SocialPostTemplate(key: "gh_gguf_when", platform: .github, handle: "bartowski_fan", content: "模型刚发布 4 分钟，评论区已经整齐划一刷屏：‘GGUF when? EXL2 when? MLX 4bit when?’ 😂", minLikes: 2600, maxLikes: 11200, tag: "#GGUF催更"),
+            SocialPostTemplate(key: "cn_maimai_offer", platform: .cnCommunity, handle: "脉脉 · 算法岗求职", content: "手握 \(company)、字节 Seed 和月之暗面三个算法 Offer，\(company) 股票期权诱人但项目节奏极硬核，求大佬帮选！", minLikes: 1800, maxLikes: 7900, tag: "#Offer比较"),
+            SocialPostTemplate(key: "x_aa_refresh_hype", platform: .x, handle: "@bench_watcher", content: "Artificial Analysis 每次换新题库都像照妖镜，昨天还吹自己是全宇宙第一的模型，换完题库直接现出原形 💀", minLikes: 5100, maxLikes: 23000, tag: "#AA榜单"),
+            SocialPostTemplate(key: "x_world_model_debate", platform: .x, handle: "@yann_debate_club", content: "自回归派和世界模型派又在 X 上吵了 200 层楼，最后发现两派都在悄悄买更多 GPU 和招更多研究员。", minLikes: 3900, maxLikes: 17000, tag: "#路线之争"),
+            SocialPostTemplate(key: "rd_overtrain_small", platform: .reddit, handle: "u/chinchilla_rebel", content: "事实证明 Chinchilla 法则早就过时了！拿 2.5x Token 极限过训练出来的 7B/32B 模型，实战吊打两年前的 175B 巨无霸。", minLikes: 2700, maxLikes: 11800, tag: "#过训练"),
+            SocialPostTemplate(key: "x_ipo_rumor", platform: .x, handle: "@tech_ipo_tracker", content: "华尔街投行已经在打听 \(company) 的上市时间表了，据说路演 PPT 里全是 AA 榜单截图和自研算力中心航拍图 📈", minLikes: 3500, maxLikes: 16500, tag: "#IPO传闻")
         ]
     }
 }

@@ -138,22 +138,38 @@ struct ContentView: View {
                     .foregroundColor(netFlow >= 0 ? TerminalTheme.accentGreen.opacity(0.85) : TerminalTheme.accentAmber)
             }
 
-            Button {
-                let impact = UIImpactFeedbackGenerator(style: .medium)
-                impact.impactOccurred()
-                engine.advanceMonth()
-            } label: {
-                HStack(spacing: 4) {
-                    Text("下月")
-                        .font(.system(size: 13, weight: .bold))
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 11))
+            HStack(spacing: 6) {
+                Menu {
+                    Button("步进 7 天（每周）") { engine.setTimeStep(days: 7) }
+                    Button("步进 15 天（半月）") { engine.setTimeStep(days: 15) }
+                    Button("步进 30 天（每月）") { engine.setTimeStep(days: 30) }
+                } label: {
+                    Text("\(engine.state.timeStepDays)天▾")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(TerminalTheme.accentCyan)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 8)
+                        .background(TerminalTheme.surfaceElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .foregroundColor(.black)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(TerminalTheme.accentCyan)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                Button {
+                    let impact = UIImpactFeedbackGenerator(style: .medium)
+                    impact.impactOccurred()
+                    engine.advanceTime()
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("+\(engine.state.timeStepDays)天")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 10))
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(TerminalTheme.accentCyan)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
             }
         }
         .padding(.horizontal, 14)

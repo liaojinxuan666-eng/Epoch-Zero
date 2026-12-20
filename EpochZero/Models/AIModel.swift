@@ -90,20 +90,62 @@ enum ModelArchitecture: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    var aaCodingBonus: Int {
+        switch self {
+        case .lstm: return -4
+        case .transformerDense: return 0
+        case .encoderDecoderT5: return 1
+        case .transformerRLHF: return 3
+        case .sparseMoE: return 5
+        case .mambaSSM: return 3
+        case .reasoningRL: return 9
+        case .hybridSSM: return 6
+        case .diffusionLLM: return 4
+        case .nativeOmni: return 5
+        case .worldModelJEPA: return 6
+        case .recursiveLooped: return 11
+        }
+    }
+
+    var aaMathBonus: Int {
+        switch self {
+        case .lstm: return -5
+        case .transformerDense: return 0
+        case .encoderDecoderT5: return 1
+        case .transformerRLHF: return 2
+        case .sparseMoE: return 4
+        case .mambaSSM: return 2
+        case .reasoningRL: return 12
+        case .hybridSSM: return 5
+        case .diffusionLLM: return 3
+        case .nativeOmni: return 4
+        case .worldModelJEPA: return 8
+        case .recursiveLooped: return 14
+        }
+    }
+
+    var aaAdvantageSummary: String {
+        let qStr = String(format: "智力 %.2fx", qualityMultiplier)
+        let cStr = aaCodingBonus >= 0 ? "代码 +\(aaCodingBonus)" : "代码 \(aaCodingBonus)"
+        let mStr = aaMathBonus >= 0 ? "数学 +\(aaMathBonus)" : "数学 \(aaMathBonus)"
+        let sStr = speedBonusTokSec > 0 ? " · 速度 +\(Int(speedBonusTokSec))t/s" : ""
+        return "AA 加成：\(qStr) · \(cStr) · \(mStr)\(sStr)"
+    }
+
     var minResearchers: Int {
         switch self {
         case .lstm: return 1
-        case .transformerDense: return 3
-        case .encoderDecoderT5: return 4
-        case .transformerRLHF: return 6
-        case .mambaSSM: return 7
-        case .sparseMoE: return 9
-        case .hybridSSM: return 10
-        case .reasoningRL: return 12
-        case .diffusionLLM: return 14
-        case .nativeOmni: return 16
-        case .worldModelJEPA: return 18
-        case .recursiveLooped: return 20
+        case .transformerDense: return 6
+        case .encoderDecoderT5: return 10
+        case .transformerRLHF: return 16
+        case .mambaSSM: return 22
+        case .sparseMoE: return 28
+        case .hybridSSM: return 34
+        case .reasoningRL: return 42
+        case .diffusionLLM: return 50
+        case .nativeOmni: return 60
+        case .worldModelJEPA: return 72
+        case .recursiveLooped: return 85
         }
     }
 
@@ -191,11 +233,11 @@ enum CoreTechItem: String, Codable, CaseIterable, Identifiable {
 
     var minStaff: Int {
         switch self {
-        case .flashAttention, .ropeYaRN, .prefixCaching: return 3
-        case .mcpSandbox, .mechInterp, .flashDecoding, .continuousBatching: return 5
-        case .mlaKV, .fp4Kernels, .speculativeMTP, .ptxCustomKernels: return 8
-        case .grpoFramework, .syntheticVerifier, .pdDisaggregated, .w4a4Quant: return 12
-        case .sramWaferServing: return 16
+        case .flashAttention, .ropeYaRN, .prefixCaching: return 8
+        case .mcpSandbox, .mechInterp, .flashDecoding, .continuousBatching: return 14
+        case .mlaKV, .fp4Kernels, .speculativeMTP, .ptxCustomKernels: return 24
+        case .grpoFramework, .syntheticVerifier, .pdDisaggregated, .w4a4Quant: return 36
+        case .sramWaferServing: return 52
         }
     }
 
@@ -302,13 +344,25 @@ enum ParameterScale: String, Codable, CaseIterable, Identifiable {
 
     var computeRequired: Double {
         switch self {
-        case .p100M: return 18
-        case .p1B: return 95
-        case .p7B: return 460
-        case .p70B: return 3_200
-        case .p175B: return 12_500
-        case .p405B: return 38_000
-        case .p1T: return 120_000
+        case .p100M: return 28
+        case .p1B: return 160
+        case .p7B: return 820
+        case .p70B: return 5_800
+        case .p175B: return 24_000
+        case .p405B: return 76_000
+        case .p1T: return 240_000
+        }
+    }
+
+    var minResearchers: Int {
+        switch self {
+        case .p100M: return 1
+        case .p1B: return 3
+        case .p7B: return 7
+        case .p70B: return 15
+        case .p175B: return 30
+        case .p405B: return 55
+        case .p1T: return 85
         }
     }
 
@@ -648,10 +702,10 @@ enum ASICStage: Int, Codable, CaseIterable {
 
     var minInfraEngineers: Int {
         switch self {
-        case .notStarted: return 6
-        case .rtlDesign: return 12
-        case .tapeOut: return 16
-        case .compilerStack: return 20
+        case .notStarted: return 16
+        case .rtlDesign: return 30
+        case .tapeOut: return 48
+        case .compilerStack: return 65
         case .massProduction: return 0
         }
     }
@@ -888,10 +942,10 @@ enum MultimodalCapability: String, Codable, CaseIterable, Identifiable {
 
     var minResearchers: Int {
         switch self {
-        case .nativeVision: return 4
-        case .realtimeVoice, .imageCreation: return 6
-        case .computerUseGUI: return 8
-        case .physicsVideo, .spatial3DVLA: return 12
+        case .nativeVision: return 12
+        case .realtimeVoice, .imageCreation: return 20
+        case .computerUseGUI: return 28
+        case .physicsVideo, .spatial3DVLA: return 42
         }
     }
 
@@ -947,6 +1001,85 @@ struct ActiveMultimodalResearch: Codable {
     let totalMonths: Int
 }
 
+
+// MARK: - Training Precision / Optimizer & Token Budget (Deeper Training Choices!)
+enum TrainingPrecision: String, Codable, CaseIterable, Identifiable {
+    case fp16Stable = "FP16 + AdamW 稳健标准"
+    case bf16Balanced = "BF16 混合精度均衡"
+    case fp8Aggressive = "FP8 极限省卡（高炸梯风险）"
+    case muonSecondOrder = "Muon 二阶优化器（高算力 +Elo）"
+
+    var id: String { rawValue }
+
+    var computeMultiplier: Double {
+        switch self {
+        case .fp16Stable: return 1.15
+        case .bf16Balanced: return 1.00
+        case .fp8Aggressive: return 0.78
+        case .muonSecondOrder: return 1.25
+        }
+    }
+
+    var eloBonus: Double {
+        switch self {
+        case .fp16Stable: return 6
+        case .bf16Balanced: return 0
+        case .fp8Aggressive: return -8
+        case .muonSecondOrder: return 24
+        }
+    }
+
+    var spikeRiskDelta: Double {
+        switch self {
+        case .fp16Stable: return -0.05
+        case .bf16Balanced: return 0.0
+        case .fp8Aggressive: return 0.14
+        case .muonSecondOrder: return 0.04
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .fp16Stable: return "耗时 +15%，极低 Loss Spike 风险，Elo +6"
+        case .bf16Balanced: return "行业标准精度：算力 1.0x，稳定收敛"
+        case .fp8Aggressive: return "省 22% 算力，但炸梯概率暴增 +14%、质量略降 (Elo -8)"
+        case .muonSecondOrder: return "前沿二阶优化：耗时 +25%，大幅抬升模型智力上限 (Elo +24)"
+        }
+    }
+}
+
+enum TrainingTokenBudget: String, Codable, CaseIterable, Identifiable {
+    case standardChinchilla = "标准 Chinchilla 最优 (1x)"
+    case overtrained2x = "极限过训练 2.5x Tokens (小模型越级)"
+    case ultraLongContext = "超长上下文 1M+ 专项预训练"
+
+    var id: String { rawValue }
+
+    var computeMultiplier: Double {
+        switch self {
+        case .standardChinchilla: return 1.0
+        case .overtrained2x: return 1.85
+        case .ultraLongContext: return 1.45
+        }
+    }
+
+    var eloBonus: Double {
+        switch self {
+        case .standardChinchilla: return 0
+        case .overtrained2x: return 32
+        case .ultraLongContext: return 18
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .standardChinchilla: return "标准算力配比，按正常周期收敛"
+        case .overtrained2x: return "总算力需求 1.85x，但大幅压榨参数潜能（Elo +32，AA 性价比极佳）"
+        case .ultraLongContext: return "总算力需求 1.45x，大幅增强代码仓与长文档推理（Elo +18）"
+        }
+    }
+}
+
 struct ActiveTrainingJob: Codable, Identifiable {
     let id: UUID
     var name: String
@@ -955,6 +1088,8 @@ struct ActiveTrainingJob: Codable, Identifiable {
     let architecture: ModelArchitecture
     let scale: ParameterScale
     let dataStrategy: DataStrategy
+    var precision: TrainingPrecision = .bf16Balanced
+    var tokenBudget: TrainingTokenBudget = .standardChinchilla
     let totalComputeNeeded: Double
     var completedCompute: Double
     var currentLoss: Double
@@ -1035,11 +1170,11 @@ enum HardwareTechItem: String, Codable, CaseIterable, Identifiable {
 
     var minInfraEngineers: Int {
         switch self {
-        case .opticalInterconnect, .immersionCooling: return 4
-        case .hbm4Controller, .customNVL72Rack: return 8
-        case .cpoSiliconPhotonics, .edgeNPUSoC: return 12
-        case .sovereignPackaging: return 15
-        case .waferScaleEngine: return 20
+        case .opticalInterconnect, .immersionCooling: return 10
+        case .hbm4Controller, .customNVL72Rack: return 20
+        case .cpoSiliconPhotonics, .edgeNPUSoC: return 32
+        case .sovereignPackaging: return 44
+        case .waferScaleEngine: return 60
         }
     }
 

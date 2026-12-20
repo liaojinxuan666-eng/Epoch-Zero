@@ -403,6 +403,9 @@ struct ResearchLabView: View {
                                         .foregroundColor(unlocked && !banned ? .white : TerminalTheme.textSecondary)
                                     if owned > 0 {
                                         TagPill(text: "x\(owned)", color: TerminalTheme.accentGreen)
+                                    if gpu.isHuaweiDomestic {
+                                        TagPill(text: "国产无禁令", color: TerminalTheme.accentRed)
+                                    }
                                     }
                                     if banned {
                                         TagPill(text: "出口禁令锁定", color: TerminalTheme.accentRed)

@@ -5,6 +5,9 @@ struct MarketEcosystemView: View {
     @State private var selectedSection: Int = 0
     @State private var selectedMetric: AASortMetric = .intelligence
     @State private var selectedPlatform: SocialPlatform? = nil
+    @State private var composePlatform: SocialPlatform = .x
+    @State private var composeStyleIndex: Int = 0
+    @State private var composeText: String = ""
 
     var body: some View {
         ScrollView {
@@ -160,6 +163,8 @@ struct MarketEcosystemView: View {
             selectedPlatform == nil || post.platform == selectedPlatform
         }
         return VStack(spacing: 10) {
+            officialPostComposerCard
+
             GlassCard {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -217,6 +222,101 @@ struct MarketEcosystemView: View {
                             Spacer()
                         }
                     }
+                }
+            }
+        }
+    }
+
+
+    private var officialPostComposerCard: some View {
+        let templates: [(label: String, tag: String, body: String)] = [
+            ("🍓 神秘预告", "#神秘预告", "今天在内部集群跑完了一个很有意思的新实验，懂的都懂 🍓👀"),
+            ("📊 晒 AA 跑分", "#AA跑分", "刚把最新模型跑了一遍 Artificial Analysis 新题库，代码与数学表现超乎预期！"),
+            ("🛠 开源干货", "#开源社区", "我们整理了最新分布式训练与推理优化的工程踩坑笔记，现已开源至 GitHub！"),
+            ("🔥 硬刚回应", "#官号发声", "关于网上的各种节奏，我们只用下一代真实模型能力和推理速度说话！")
+        ]
+        let canPost = engine.state.socialPostCooldownDays == 0
+
+        return GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: "paperplane.fill")
+                        .foregroundColor(TerminalTheme.accentCyan)
+                    Text("官号发帖宣传 / 亲自下场回应")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    if !canPost {
+                        TagPill(text: "冷却 \(engine.state.socialPostCooldownDays)天", color: TerminalTheme.accentAmber)
+                    } else {
+                        TagPill(text: "可发布", color: TerminalTheme.accentGreen)
+                    }
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(SocialPlatform.allCases) { p in
+                            Button {
+                                composePlatform = p
+                            } label: {
+                                Text(p.rawValue)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(composePlatform == p ? .black : .white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(composePlatform == p ? TerminalTheme.accentCyan : TerminalTheme.background)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(templates.indices, id: \.self) { idx in
+                            Button {
+                                composeStyleIndex = idx
+                                composeText = templates[idx].body
+                            } label: {
+                                Text(templates[idx].label)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(composeStyleIndex == idx ? .black : TerminalTheme.accentAmber)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(composeStyleIndex == idx ? TerminalTheme.accentAmber : TerminalTheme.background)
+                                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                            }
+                        }
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    TextField("输入官号宣传或回应文案…", text: $composeText)
+                        .font(.system(size: 12))
+                        .padding(9)
+                        .background(TerminalTheme.background)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .foregroundColor(.white)
+
+                    Button {
+                        let tag = templates[min(composeStyleIndex, templates.count - 1)].tag
+                        engine.publishOfficialSocialPost(
+                            platform: composePlatform,
+                            content: composeText,
+                            tag: tag,
+                            styleIndex: composeStyleIndex
+                        )
+                        composeText = ""
+                    } label: {
+                        Text("发帖")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(canPost ? .black : TerminalTheme.textSecondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(canPost ? TerminalTheme.accentGreen : TerminalTheme.surfaceElevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .disabled(!canPost)
                 }
             }
         }

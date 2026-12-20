@@ -380,6 +380,10 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
     case b200 = "NVIDIA Blackwell B200"
     case rubin = "NVIDIA Vera Rubin R100"
     case feynman = "NVIDIA Feynman F200"
+    case ascend910B = "华为昇腾 Ascend 910B"
+    case amdMI300X = "AMD Instinct MI300X"
+    case ascend910C = "华为昇腾 Ascend 910C"
+    case ascend920 = "华为昇腾 Ascend 920"
 
     var id: String { rawValue }
 
@@ -393,6 +397,10 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .b200: return 2024
         case .rubin: return 2026
         case .feynman: return 2028
+        case .ascend910B: return 2023
+        case .amdMI300X: return 2023
+        case .ascend910C: return 2025
+        case .ascend920: return 2026
         }
     }
 
@@ -406,6 +414,14 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .b200: return 12
         case .rubin: return 3
         case .feynman: return 6
+        case .ascend910B: return 24
+        case .amdMI300X: return 20
+        case .ascend910C: return 18
+        case .ascend920: return 14
+        case .ascend910B: return 8
+        case .amdMI300X: return 12
+        case .ascend910C: return 3
+        case .ascend920: return 9
         }
     }
 
@@ -419,6 +435,10 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .b200: return 140.0
         case .rubin: return 320.0
         case .feynman: return 720.0
+        case .ascend910B: return 36.0
+        case .amdMI300X: return 62.0
+        case .ascend910C: return 92.0
+        case .ascend920: return 185.0
         }
     }
 
@@ -432,6 +452,10 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .b200: return 48_000
         case .rubin: return 72_000
         case .feynman: return 108_000
+        case .ascend910B: return 15_500
+        case .amdMI300X: return 24_000
+        case .ascend910C: return 26_000
+        case .ascend920: return 42_000
         }
     }
 
@@ -445,12 +469,16 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .b200: return 750
         case .rubin: return 1_150
         case .feynman: return 1_650
+        case .ascend910B: return 340
+        case .amdMI300X: return 500
+        case .ascend910C: return 540
+        case .ascend920: return 820
         }
     }
 
     var subjectToExportBan: Bool {
         switch self {
-        case .a100, .h100, .b200, .rubin, .feynman: return true
+        case .a100, .h100, .b200, .rubin, .feynman, .amdMI300X: return true
         default: return false
         }
     }
@@ -466,6 +494,10 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .b200: return 0.00200
         case .rubin: return 0.00320
         case .feynman: return 0.00480
+        case .ascend910B: return 0.00095
+        case .amdMI300X: return 0.00130
+        case .ascend910C: return 0.00145
+        case .ascend920: return 0.00210
         }
     }
 
@@ -493,6 +525,17 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .b200: return "192GB · 百万卡时代"
         case .rubin: return "288GB HBM4 · 推理工厂"
         case .feynman: return "512GB HBM4e · 硅光超算"
+        case .ascend910B: return "64GB · 国产无禁令 · 京杭补贴"
+        case .amdMI300X: return "192GB HBM3 · 大显存性价比"
+        case .ascend910C: return "128GB · 国产万卡主力 · 京杭补贴"
+        case .ascend920: return "256GB · 国产旗舰算力 · 京杭补贴"
+        }
+    }
+
+    var isHuaweiDomestic: Bool {
+        switch self {
+        case .ascend910B, .ascend910C, .ascend920: return true
+        default: return false
         }
     }
 }
