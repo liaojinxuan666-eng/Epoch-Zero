@@ -414,10 +414,6 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .b200: return 12
         case .rubin: return 3
         case .feynman: return 6
-        case .ascend910B: return 24
-        case .amdMI300X: return 20
-        case .ascend910C: return 18
-        case .ascend920: return 14
         case .ascend910B: return 8
         case .amdMI300X: return 12
         case .ascend910C: return 3
@@ -512,6 +508,10 @@ enum GPUType: String, Codable, CaseIterable, Identifiable {
         case .b200: return 12
         case .rubin: return 8
         case .feynman: return 6
+        case .ascend910B: return 24
+        case .amdMI300X: return 20
+        case .ascend910C: return 18
+        case .ascend920: return 14
         }
     }
 
