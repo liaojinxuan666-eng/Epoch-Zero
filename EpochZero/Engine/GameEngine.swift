@@ -3492,7 +3492,7 @@ final class GameEngine: ObservableObject {
             * (state.launchedProducts.contains(.codingAgentIDE) ? 1.25 : 1.0)
             * (state.launchedProducts.contains(.videoOmniStudio) ? 1.20 : 1.0)
             * (state.talents.contains(.productGod) ? 1.25 : 1.0)
-            * (state.focus == .consumerApp ? 1.30 : 1.0)
+            * (state.focus == .multimodalWorld ? 1.25 : 1.0)
         let slaFactor: Double = {
             switch state.liveSLAStatus.level {
             case .operational: return 1.05
