@@ -29,7 +29,11 @@ enum IndustryNewsBank {
             IndustryNewsTemplate(key: "news_robotics_funding", tag: "具身智能", headline: "全球人形机器人赛道单季融资破百亿美元，急需通用物理世界模型大脑", detail: "布局 World Model / JEPA 与机器人 SDK 的 AI 公司迎来历史性窗口。", stockTicker: "NVDA", stockDelta: 0.04),
             IndustryNewsTemplate(key: "news_memory_bandwidth", tag: "硬件瓶颈", headline: "HBM4 显存产能紧缺推高高端卡报价，KV Cache 压缩技术身价水涨船高", detail: "掌握 MLA 与 Prefix Caching 的团队在推理毛利率上遥遥领先。", stockTicker: "NVDA", stockDelta: 0.03),
             IndustryNewsTemplate(key: "news_benchmark_overfit", tag: "评测风暴", headline: "Artificial Analysis 推出全盲测私有代码与数学评测集，多家刷榜模型原形毕露", detail: "真正扎实做好 Mid-training、SFT 与 RL 后训练的实验室口碑大涨。", stockTicker: nil, stockDelta: 0),
-            IndustryNewsTemplate(key: "news_enterprise_mcp", tag: "企业落地", headline: "MCP 协议成为企业内部数据库、ERP 与大模型互联的事实标准", detail: "原生支持沙盒与 MCP 工具编排的模型在 B 端续费率高出同行 40%。", stockTicker: "MSFT", stockDelta: 0.02)
+            IndustryNewsTemplate(key: "news_enterprise_mcp", tag: "企业落地", headline: "MCP 协议成为企业内部数据库、ERP 与大模型互联的事实标准", detail: "原生支持沙盒与 MCP 工具编排的模型在 B 端续费率高出同行 40%。", stockTicker: "MSFT", stockDelta: 0.02),
+            IndustryNewsTemplate(key: "news_tsm_cowos_expand", tag: "晶圆扩产", headline: "台积电宣布 CoWoS-L 先进封装产能再扩 40%，高端 AI 芯片交期有望缩短", detail: "TSM 财报大超预期，全球超算集群建设继续全速狂飙。", stockTicker: "TSM", stockDelta: 0.06),
+            IndustryNewsTemplate(key: "news_amd_rocm_surge", tag: "算力替代", headline: "AMD Instinct 大显存推理集群获云巨头大单，ROCm 生态加速追赶 CUDA", detail: "性价比推理市场迎来新变量，AMD 股价盘后走强。", stockTicker: "AMD", stockDelta: 0.07),
+            IndustryNewsTemplate(key: "news_secondary_gpu_market", tag: "二手显卡", headline: "上一代训练卡在二级市场依然抢手，中小实验室纷纷抄底淘旧卡腾电力", detail: "及时出清老旧高耗电显卡、换装新一代旗舰卡成为头部实验室的标配动作。", stockTicker: nil, stockDelta: 0),
+            IndustryNewsTemplate(key: "news_talent_retention_war", tag: "人才博弈", headline: "硅谷头部 AI 实验室掀起期权加码潮，士气管理成守住核心班底的关键", detail: "多位知名研究员表示，算力配额与健康的研发文化比单纯高薪更具吸引力。", stockTicker: nil, stockDelta: 0)
         ]
     }
 }

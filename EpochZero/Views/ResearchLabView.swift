@@ -3,6 +3,7 @@ import SwiftUI
 struct ResearchLabView: View {
     @EnvironmentObject var engine: GameEngine
     @State private var showTrainSheet = false
+    @State private var showAbortConfirm = false
 
     var body: some View {
         ScrollView {
@@ -22,6 +23,15 @@ struct ResearchLabView: View {
         .sheet(isPresented: $showTrainSheet) {
             TrainModelSheet()
                 .environmentObject(engine)
+        }
+        .alert("确认中止当前训练？", isPresented: $showAbortConfirm) {
+            Button("继续训练", role: .cancel) {}
+            Button("中止并释放集群", role: .destructive) {
+                Haptics.warning()
+                engine.abortActiveTraining()
+            }
+        } message: {
+            Text("当前进度与已投入的语料及阶段费用将无法退回，但会立即释放集群以启动新模型。")
         }
     }
 
@@ -48,6 +58,8 @@ struct ResearchLabView: View {
                             TagPill(text: job.stage.rawValue, color: TerminalTheme.accentAmber)
                         }
 
+                        PipelineStageDots(stage: job.stage)
+
                         if job.stage == .pretraining {
                             ProgressView(value: job.progress)
                                 .tint(TerminalTheme.accentCyan)
@@ -60,6 +72,7 @@ struct ResearchLabView: View {
                             .foregroundColor(TerminalTheme.textSecondary)
                         } else if job.stage == .awaitingMidTraining || job.stage == .awaitingSFT || job.stage == .awaitingPostTraining || job.stage == .awaitingRedTeam {
                             Button {
+                                Haptics.light()
                                 engine.showPipelineSheet = true
                             } label: {
                                 Text("进入下一步管线决策：\(job.stage.rawValue)")
@@ -78,6 +91,17 @@ struct ResearchLabView: View {
                                 Spacer()
                             }
                         }
+
+                        HStack {
+                            Spacer()
+                            Button {
+                                showAbortConfirm = true
+                            } label: {
+                                Text("中止当前研发")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(TerminalTheme.accentRed.opacity(0.9))
+                            }
+                        }
                     }
                     .padding(10)
                     .background(TerminalTheme.background)
@@ -89,6 +113,7 @@ struct ResearchLabView: View {
                             .foregroundColor(TerminalTheme.accentRed)
                     }
                     Button {
+                        Haptics.light()
                         showTrainSheet = true
                     } label: {
                         HStack {
@@ -163,6 +188,7 @@ struct ResearchLabView: View {
 
             HStack(spacing: 8) {
                 Button {
+                    Haptics.light()
                     engine.openReleaseForVaultedModel(model)
                 } label: {
                     Text("正式命名并发布")
@@ -224,6 +250,7 @@ struct ResearchLabView: View {
 
                         if lvl < 5 {
                             Button {
+                                Haptics.light()
                                 engine.upgradeInfra(track)
                             } label: {
                                 HStack {
@@ -277,6 +304,7 @@ struct ResearchLabView: View {
                 }
 
                 Button {
+                    Haptics.light()
                     engine.expandPowerGrid()
                 } label: {
                     HStack {
@@ -297,7 +325,8 @@ struct ResearchLabView: View {
     }
 
     private var customASICCard: some View {
-        GlassCard {
+        let hasSiliconDiscount = engine.state.talents.contains(.siliconArchitect)
+        return GlassCard {
             VStack(alignment: .leading, spacing: 9) {
                 HStack {
                     Image(systemName: "memorychip.fill")
@@ -314,7 +343,7 @@ struct ResearchLabView: View {
                         .font(.system(size: 12))
                         .foregroundColor(TerminalTheme.accentGreen)
                 } else {
-                    Text("必须经历 RTL 设计 → 台积电/代工流片（有真实良率失败风险！）→ 编译器栈 → 量产。当前累计流片失败：\(engine.state.asicTapeOutFailures) 次。")
+                    Text("必须经历 RTL 设计 → 台积电/代工流片（有真实良率失败风险！）→ 编译器栈 → 量产。当前累计流片失败：\(engine.state.asicTapeOutFailures) 次\(hasSiliconDiscount ? " · 芯片狂人 -25% 费用" : "")。")
                         .font(.system(size: 11))
                         .foregroundColor(TerminalTheme.textSecondary)
 
@@ -324,13 +353,14 @@ struct ResearchLabView: View {
                             .foregroundColor(TerminalTheme.accentCyan)
                     } else {
                         Button {
+                            Haptics.medium()
                             engine.startNextASICStage()
                         } label: {
                             HStack {
                                 Text("推进下一阶段（需 ≥\(engine.state.asicStage.minInfraEngineers) 系统工程师）")
                                     .font(.system(size: 12, weight: .bold))
                                 Spacer()
-                                Text(Formatters.currency(engine.state.asicStage.nextStageCost))
+                                Text(Formatters.currency(engine.asicNextStageCost))
                                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                             }
                             .foregroundColor(.black)
@@ -348,7 +378,7 @@ struct ResearchLabView: View {
     private var unlockedArchSection: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 8) {
-                Text("已掌握底层架构（随真实历史演进解锁）")
+                Text("已掌握底层架构（历史演进或研发中心解锁）")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(.white)
 
@@ -376,7 +406,7 @@ struct ResearchLabView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("自建 GPU 算力集群（配额与禁令约束）")
+                    Text("自建 GPU 算力集群（支持二手出清腾电）")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(.white)
                     Spacer()
@@ -397,18 +427,19 @@ struct ResearchLabView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
+                                HStack(spacing: 5) {
                                     Text(gpu.rawValue)
                                         .font(.system(size: 13, weight: .bold))
                                         .foregroundColor(unlocked && !banned ? .white : TerminalTheme.textSecondary)
+                                        .lineLimit(1)
                                     if owned > 0 {
                                         TagPill(text: "x\(owned)", color: TerminalTheme.accentGreen)
-                                    if gpu.isHuaweiDomestic {
-                                        TagPill(text: "国产无禁令", color: TerminalTheme.accentRed)
                                     }
+                                    if gpu.isHuaweiDomestic {
+                                        TagPill(text: "国产无禁令", color: TerminalTheme.accentCyan)
                                     }
                                     if banned {
-                                        TagPill(text: "出口禁令锁定", color: TerminalTheme.accentRed)
+                                        TagPill(text: "禁令锁定", color: TerminalTheme.accentRed)
                                     }
                                 }
                                 Text("\(gpu.badgeText) · \(String(format: "%.1f", gpu.computeUnits))U · \(String(format: "%.2f", gpu.powerMW * 1000))kW · 月余 \(quota) 张")
@@ -428,10 +459,37 @@ struct ResearchLabView: View {
                         }
 
                         if unlocked && !banned {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 6) {
                                 buyGPUButton(gpu: gpu, qty: 1)
                                 buyGPUButton(gpu: gpu, qty: 4)
                                 buyGPUButton(gpu: gpu, qty: 12)
+                                if owned > 0 {
+                                    Button {
+                                        Haptics.light()
+                                        engine.sellGPU(gpu, quantity: owned >= 4 ? 4 : owned)
+                                    } label: {
+                                        Text(owned >= 4 ? "出清4" : "出清")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(TerminalTheme.accentAmber)
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 7)
+                                            .background(TerminalTheme.accentAmber.opacity(0.14))
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                }
+                            }
+                        } else if owned > 0 {
+                            Button {
+                                Haptics.light()
+                                engine.sellGPU(gpu, quantity: owned)
+                            } label: {
+                                Text("全部出清（回笼 \(Formatters.currency(engine.gpuResalePrice(gpu) * Double(owned))) 并释放电力）")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(TerminalTheme.accentAmber)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(TerminalTheme.accentAmber.opacity(0.14))
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
                             }
                         }
                     }
@@ -445,6 +503,7 @@ struct ResearchLabView: View {
 
     private func buyGPUButton(gpu: GPUType, qty: Int) -> some View {
         Button {
+            Haptics.light()
             engine.buyGPU(gpu, quantity: qty)
         } label: {
             Text("买 \(qty) 张")
@@ -471,10 +530,35 @@ struct ResearchLabView: View {
                         .foregroundColor(TerminalTheme.accentCyan)
                 }
 
-                HStack(spacing: 8) {
-                    cloudStepButton(label: "-50 U", delta: -50)
-                    cloudStepButton(label: "+50 U", delta: 50)
-                    cloudStepButton(label: "+250 U", delta: 250)
+                HStack {
+                    Text("当前云端月租成本：\(Formatters.currency(engine.state.monthlyCloudRentExpense))/月")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                    Spacer()
+                    if engine.state.freeCloudCreditsUnits > 0 {
+                        TagPill(text: "赠额 +\(Int(engine.state.freeCloudCreditsUnits))U", color: TerminalTheme.accentGreen)
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    cloudStepButton(label: "-250", delta: -250)
+                    cloudStepButton(label: "-50", delta: -50)
+                    cloudStepButton(label: "+50", delta: 50)
+                    cloudStepButton(label: "+250", delta: 250)
+                    if engine.state.cloudRentedUnits > 0 {
+                        Button {
+                            Haptics.light()
+                            engine.clearCloudRent()
+                        } label: {
+                            Text("清零")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(TerminalTheme.accentRed)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(TerminalTheme.accentRed.opacity(0.14))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
                 }
             }
         }
@@ -482,6 +566,7 @@ struct ResearchLabView: View {
 
     private func cloudStepButton(label: String, delta: Double) -> some View {
         Button {
+            Haptics.light()
             engine.adjustCloudRent(delta: delta)
         } label: {
             Text(label)

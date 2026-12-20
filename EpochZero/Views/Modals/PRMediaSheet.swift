@@ -44,7 +44,8 @@ struct PRMediaSheet: View {
     }
 
     private var headerBanner: some View {
-        GlassCard {
+        let hasViral = engine.state.talents.contains(.viralMarketer)
+        return GlassCard(accentBorder: engine.state.nextLaunchHypeBonus > 0 ? TerminalTheme.accentAmber : nil) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Image(systemName: "megaphone.fill")
@@ -57,7 +58,10 @@ struct PRMediaSheet: View {
                         .font(.system(size: 16, weight: .black, design: .monospaced))
                         .foregroundColor(engine.state.nextLaunchHypeBonus > 0 ? TerminalTheme.accentGreen : TerminalTheme.textSecondary)
                 }
-                Text("通过神秘盲测、媒体吹风、冷库 Demo 预告与专访造势，可不断叠高下一次正式发布时的用户爆发与 GitHub Stars（最高 +180%）。")
+                if hasViral {
+                    TagPill(text: "宣发造势鬼才生效：费用 -30% · 热度与热度增幅 +40%", color: TerminalTheme.accentGreen)
+                }
+                Text("通过神秘盲测、媒体吹风、冷库 Demo 预告与专访造势，可不断叠高下一次正式发布时的用户爆发与 GitHub Stars（最高 +220%）。")
                     .font(.system(size: 11))
                     .foregroundColor(TerminalTheme.textSecondary)
             }
@@ -77,7 +81,10 @@ struct PRMediaSheet: View {
     }
 
     private func prCampaignRow(_ campaign: PRCampaignType) -> some View {
-        let canRun = engine.state.prCooldownMonths == 0 && engine.state.cash >= campaign.costUSD
+        let cost = engine.prCampaignCost(for: campaign)
+        let hypeMult = engine.state.talents.contains(.viralMarketer) ? 1.40 : 1.0
+        let effectiveHype = Int((campaign.hypeBonus * hypeMult * 100).rounded())
+        let canRun = engine.state.prCooldownMonths == 0 && engine.state.cash >= cost
         return GlassCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -85,19 +92,20 @@ struct PRMediaSheet: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(.white)
                     Spacer()
-                    TagPill(text: "热度 +\(Int(campaign.hypeBonus * 100))%", color: TerminalTheme.accentAmber)
+                    TagPill(text: "热度 +\(effectiveHype)%", color: TerminalTheme.accentAmber)
                 }
                 Text(campaign.summary)
                     .font(.system(size: 11))
                     .foregroundColor(TerminalTheme.textSecondary)
                 Button {
+                    Haptics.medium()
                     engine.runPRCampaign(campaign)
                 } label: {
                     HStack {
                         Text("立即启动宣发")
                             .font(.system(size: 12, weight: .bold))
                         Spacer()
-                        Text(Formatters.currency(campaign.costUSD))
+                        Text(Formatters.currency(cost))
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                     }
                     .foregroundColor(canRun ? .black : TerminalTheme.textSecondary)
@@ -124,8 +132,9 @@ struct PRMediaSheet: View {
     }
 
     private func pressConferenceRow(_ topic: PressConferenceTopic) -> some View {
+        let cost = engine.pressConferenceCost(for: topic)
         let vaultMissing = (topic == .vaultTeaser && engine.state.modelVault.isEmpty)
-        let canHost = engine.state.prCooldownMonths == 0 && engine.state.cash >= topic.costUSD && !vaultMissing
+        let canHost = engine.state.prCooldownMonths == 0 && engine.state.cash >= cost && !vaultMissing
         return GlassCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -141,13 +150,14 @@ struct PRMediaSheet: View {
                     .font(.system(size: 11))
                     .foregroundColor(TerminalTheme.textSecondary)
                 Button {
+                    Haptics.medium()
                     engine.hostStandalonePressConference(topic)
                 } label: {
                     HStack {
                         Text(vaultMissing ? "需先在冷库暂存至少 1 款模型" : "召开专题新闻发布会")
                             .font(.system(size: 12, weight: .bold))
                         Spacer()
-                        Text(Formatters.currency(topic.costUSD))
+                        Text(Formatters.currency(cost))
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                     }
                     .foregroundColor(canHost ? .black : TerminalTheme.textSecondary)

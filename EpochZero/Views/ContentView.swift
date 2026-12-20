@@ -19,6 +19,7 @@ struct ContentView: View {
                     Text(toast)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .background(TerminalTheme.surfaceElevated)
@@ -27,11 +28,13 @@ struct ContentView: View {
                         )
                         .clipShape(Capsule())
                         .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+                        .padding(.horizontal, 20)
                         .padding(.top, 54)
                     Spacer()
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: engine.toastMessage)
+                .allowsHitTesting(false)
             }
         }
         .sheet(item: $engine.activeEventPopup) { event in
@@ -48,6 +51,14 @@ struct ContentView: View {
                 ReleaseModelSheet(vaulted: vaulted)
                     .environmentObject(engine)
             }
+        }
+        .sheet(isPresented: $engine.showVictorySheet) {
+            EndgameSummarySheet(isVictory: true)
+                .environmentObject(engine)
+        }
+        .sheet(isPresented: $engine.showBankruptcySheet) {
+            EndgameSummarySheet(isVictory: false)
+                .environmentObject(engine)
         }
     }
 
@@ -88,29 +99,14 @@ struct ContentView: View {
             }
             .tint(TerminalTheme.accentCyan)
         }
-        .alert("资金链断裂 · 公司破产", isPresented: .constant(engine.state.isBankrupt)) {
-            Button("重新开局", role: .destructive) {
-                engine.resetGame()
-            }
-        } message: {
-            Text("你的公司在 \(engine.state.dateString) 耗尽了所有现金流，倒在了通往 AGI 的路上。")
-        }
-        .alert("历史性突破 · AGI 时代定义者！", isPresented: .constant(engine.state.achievedAGI)) {
-            Button("继续自由经营") {
-                engine.state.achievedAGI = false
-                engine.save()
-            }
-        } message: {
-            Text("\(engine.state.companyName) 以 \(engine.state.bestPlayerElo) Arena 实战评分与 \(Formatters.currency(engine.state.valuation)) 估值登顶全球 AI 巅峰！")
-        }
     }
 
     private var topStatusBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Text(engine.state.dateString)
-                        .font(.system(size: 16, weight: .bold, design: .monospaced))
+                        .font(.system(size: 15, weight: .bold, design: .monospaced))
                         .foregroundColor(.white)
                     TagPill(text: engine.state.hq.shortName, color: TerminalTheme.accentCyan)
                     if engine.state.chipBanActive && engine.state.hq.affectedByUSChipBan {
@@ -118,6 +114,8 @@ struct ContentView: View {
                     }
                     if engine.state.apiSuspensionMonths > 0 {
                         TagPill(text: "停服", color: TerminalTheme.accentRed)
+                    } else if engine.state.teaserDeadlineMonths > 0 {
+                        TagPill(text: "预告\(engine.state.teaserDeadlineMonths)月", color: TerminalTheme.accentPurple)
                     }
                 }
                 Text("\(engine.state.companyName) · 估值 \(Formatters.currency(engine.state.valuation))")
@@ -126,7 +124,7 @@ struct ContentView: View {
                     .lineLimit(1)
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Formatters.currency(engine.state.cash))
@@ -140,9 +138,18 @@ struct ContentView: View {
 
             HStack(spacing: 6) {
                 Menu {
-                    Button("步进 7 天（每周）") { engine.setTimeStep(days: 7) }
-                    Button("步进 15 天（半月）") { engine.setTimeStep(days: 15) }
-                    Button("步进 30 天（每月）") { engine.setTimeStep(days: 30) }
+                    Button("步进 7 天（每周）") {
+                        Haptics.light()
+                        engine.setTimeStep(days: 7)
+                    }
+                    Button("步进 15 天（半月）") {
+                        Haptics.light()
+                        engine.setTimeStep(days: 15)
+                    }
+                    Button("步进 30 天（每月）") {
+                        Haptics.light()
+                        engine.setTimeStep(days: 30)
+                    }
                 } label: {
                     Text("\(engine.state.timeStepDays)天▾")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -154,8 +161,7 @@ struct ContentView: View {
                 }
 
                 Button {
-                    let impact = UIImpactFeedbackGenerator(style: .medium)
-                    impact.impactOccurred()
+                    Haptics.medium()
                     engine.advanceTime()
                 } label: {
                     HStack(spacing: 3) {

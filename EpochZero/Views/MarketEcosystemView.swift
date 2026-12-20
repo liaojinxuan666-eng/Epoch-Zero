@@ -8,6 +8,7 @@ struct MarketEcosystemView: View {
     @State private var composePlatform: SocialPlatform = .x
     @State private var composeStyleIndex: Int = 0
     @State private var composeText: String = ""
+    @State private var modelToRetire: ReleasedModel? = nil
 
     var body: some View {
         ScrollView {
@@ -29,6 +30,25 @@ struct MarketEcosystemView: View {
             .padding(14)
         }
         .background(TerminalTheme.background)
+        .alert("确认下线该模型？", isPresented: Binding(
+            get: { modelToRetire != nil },
+            set: { if !$0 { modelToRetire = nil } }
+        )) {
+            Button("取消", role: .cancel) {
+                modelToRetire = nil
+            }
+            Button("确认下线", role: .destructive) {
+                if let m = modelToRetire {
+                    Haptics.warning()
+                    engine.retireModel(id: m.id)
+                }
+                modelToRetire = nil
+            }
+        } message: {
+            if let m = modelToRetire {
+                Text("下线 \(m.name) 后将立即停止其在线推理算力开销（当前约 \(Formatters.currency(engine.state.monthlyInferenceCost(for: m)))/月），同时该模型不再产生月流水。")
+            }
+        }
     }
 
     // MARK: - Artificial Analysis (AA) Multi-Dimension Leaderboard
@@ -361,6 +381,8 @@ struct MarketEcosystemView: View {
                         .foregroundColor(TerminalTheme.textSecondary)
                 } else {
                     ForEach(engine.state.releasedModels) { model in
+                        let inferCost = engine.state.monthlyInferenceCost(for: model)
+                        let netProfit = model.monthlyRevenue - inferCost
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(model.name)
@@ -392,17 +414,34 @@ struct MarketEcosystemView: View {
                                 benchPill("草莓", model.benchmarks.strawberryPassed ? "✓" : "✗")
                             }
 
-                            HStack {
-                                Text("月流水 \(Formatters.currency(model.monthlyRevenue)) · 活跃 \(String(format: "%.1f", model.activeUsersK))K")
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(TerminalTheme.accentGreen)
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("月流水 \(Formatters.currency(model.monthlyRevenue)) · 活跃 \(String(format: "%.1f", model.activeUsersK))K")
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundColor(TerminalTheme.accentGreen)
+                                    Text("推理成本 \(Formatters.currency(inferCost))/月 · 净利 \(netProfit >= 0 ? "+" : "")\(Formatters.currency(netProfit))")
+                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        .foregroundColor(netProfit >= 0 ? TerminalTheme.accentCyan : TerminalTheme.accentRed)
+                                }
                                 Spacer()
+                                Button {
+                                    modelToRetire = model
+                                } label: {
+                                    Text("下线")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundColor(TerminalTheme.accentRed)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 5)
+                                        .background(TerminalTheme.accentRed.opacity(0.14))
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                }
                             }
 
                             if model.license == .closedAPI {
                                 HStack(spacing: 6) {
                                     ForEach(PricingTier.allCases) { tier in
                                         Button {
+                                            Haptics.light()
                                             engine.updateModelPricing(id: model.id, tier: tier)
                                         } label: {
                                             Text(tier == .aggressive ? "低价" : (tier == .balanced ? "标准" : "溢价"))
@@ -416,6 +455,7 @@ struct MarketEcosystemView: View {
                                     }
                                     Spacer()
                                     Button {
+                                        Haptics.medium()
                                         engine.openSourceExistingModel(id: model.id)
                                     } label: {
                                         Text("转为开源")
@@ -467,26 +507,37 @@ struct MarketEcosystemView: View {
                 }
 
                 ForEach(engine.state.competitors.filter { $0.isActive }) { comp in
+                    let est = engine.poachEstimate(for: comp)
+                    let isCrisisTarget = comp.id == "openai" && engine.state.openAICrisisWindowMonths > 0
+                    let canAfford = engine.state.cash >= est.fee
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(comp.name)
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(.white)
+                            HStack(spacing: 6) {
+                                Text(comp.name)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(.white)
+                                TagPill(text: "成功率 \(Int((est.chance * 100).rounded()))%", color: est.chance >= 0.45 ? TerminalTheme.accentGreen : TerminalTheme.accentAmber)
+                            }
                             Text("\(comp.flagshipModel) · 估值 $\(String(format: "%.1f", comp.valuationBillions))B")
                                 .font(.system(size: 11))
                                 .foregroundColor(TerminalTheme.textSecondary)
                         }
                         Spacer()
                         Button {
+                            Haptics.medium()
                             engine.poachStarScientist(from: comp)
                         } label: {
-                            Text("定向挖角")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(.black)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(comp.id == "openai" && engine.state.openAICrisisWindowMonths > 0 ? TerminalTheme.accentRed : TerminalTheme.accentAmber)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            VStack(spacing: 1) {
+                                Text(isCrisisTarget ? "趁乱挖角" : "定向挖角")
+                                    .font(.system(size: 11, weight: .bold))
+                                Text(Formatters.currency(est.fee))
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            }
+                            .foregroundColor(canAfford ? .black : TerminalTheme.textSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(canAfford ? (isCrisisTarget ? TerminalTheme.accentRed : TerminalTheme.accentAmber) : TerminalTheme.surfaceElevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                     }
                     .padding(10)

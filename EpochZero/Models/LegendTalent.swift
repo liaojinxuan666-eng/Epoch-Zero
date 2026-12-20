@@ -157,6 +157,58 @@ struct LegendTalent: Codable, Identifiable, Equatable {
                 computeEfficiencyBonus: 0.10,
                 starMultiplierBonus: 0.55,
                 signaturePerk: "开源铁杆旗手：开源 Stars +55%，顶级学术圈背书"
+            ),
+            LegendTalent(
+                id: "kaiming_he",
+                name: "何恺明 (Kaiming He)",
+                title: "ResNet & MAE 之父 · 视觉与表征学习宗师",
+                formerOrg: "Meta FAIR / MIT",
+                availableYear: 2018,
+                signingBonusUSD: 1_350_000,
+                monthlySalaryUSD: 62_000,
+                eloBonus: 32,
+                computeEfficiencyBonus: 0.16,
+                starMultiplierBonus: 0.35,
+                signaturePerk: "顶会收割机：全模型 Elo +32、多模态与视觉基座极强、开源 Stars +35%"
+            ),
+            LegendTalent(
+                id: "feifei_li",
+                name: "李飞飞 (Fei-Fei Li)",
+                title: "ImageNet 之母 · 空间智能先驱",
+                formerOrg: "Stanford / World Labs",
+                availableYear: 2019,
+                signingBonusUSD: 1_250_000,
+                monthlySalaryUSD: 58_000,
+                eloBonus: 24,
+                computeEfficiencyBonus: 0.12,
+                starMultiplierBonus: 0.30,
+                signaturePerk: "空间与多模态教母：Elo +24，声望与世界模型生态加速，降低监管摩擦"
+            ),
+            LegendTalent(
+                id: "dario",
+                name: "Dario Amodei",
+                title: "Scaling Law & 宪法 AI 架构师",
+                formerOrg: "OpenAI / Anthropic",
+                availableYear: 2021,
+                signingBonusUSD: 1_750_000,
+                monthlySalaryUSD: 72_000,
+                eloBonus: 34,
+                computeEfficiencyBonus: 0.14,
+                starMultiplierBonus: 0.15,
+                signaturePerk: "安全与代码双修：Elo +34，每月自动提升安全对齐并压低监管压力"
+            ),
+            LegendTalent(
+                id: "hassabis",
+                name: "Demis Hassabis",
+                title: "诺贝尔化学奖得主 · AlphaFold 与强化学习掌门",
+                formerOrg: "DeepMind",
+                availableYear: 2021,
+                signingBonusUSD: 2_400_000,
+                monthlySalaryUSD: 88_000,
+                eloBonus: 40,
+                computeEfficiencyBonus: 0.18,
+                starMultiplierBonus: 0.25,
+                signaturePerk: "诺奖级科研领袖：全模型 Elo +40、算力效率 +18%，AI4Science 与推理全面跃升"
             )
         ]
     }

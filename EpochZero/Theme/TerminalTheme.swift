@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum TerminalTheme {
     static let background = Color(red: 0.043, green: 0.059, blue: 0.094) // #0B0F18
@@ -12,6 +13,21 @@ enum TerminalTheme {
     static let accentPurple = Color(red: 0.659, green: 0.490, blue: 0.980)
     static let textPrimary = Color.white
     static let textSecondary = Color.white.opacity(0.65)
+}
+
+enum Haptics {
+    static func light() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+    static func medium() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+    static func warning() {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
 }
 
 enum Formatters {
@@ -40,19 +56,27 @@ enum Formatters {
 }
 
 struct GlassCard<Content: View>: View {
+    let accentBorder: Color?
     let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(accentBorder: Color? = nil, @ViewBuilder content: () -> Content) {
+        self.accentBorder = accentBorder
         self.content = content()
     }
 
     var body: some View {
         content
             .padding(14)
-            .background(TerminalTheme.surface)
+            .background(
+                LinearGradient(
+                    colors: [TerminalTheme.surface, TerminalTheme.surface.opacity(0.92)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(TerminalTheme.border, lineWidth: 1)
+                    .stroke(accentBorder?.opacity(0.45) ?? TerminalTheme.border, lineWidth: 1)
             )
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
@@ -70,5 +94,95 @@ struct TagPill: View {
             .padding(.vertical, 3)
             .background(color.opacity(0.15))
             .clipShape(Capsule())
+    }
+}
+
+struct SparklineChart: View {
+    let values: [Double]
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let safeValues = values.isEmpty ? [0.0] : values
+            let maxVal = max(safeValues.max() ?? 1, 1)
+            let minVal = min(safeValues.min() ?? 0, maxVal * 0.85)
+            let range = max(maxVal - minVal, 1)
+
+            ZStack {
+                Path { path in
+                    guard safeValues.count > 1 else { return }
+                    for (index, val) in safeValues.enumerated() {
+                        let x = geo.size.width * CGFloat(index) / CGFloat(safeValues.count - 1)
+                        let normalized = (val - minVal) / range
+                        let y = geo.size.height * (1.0 - CGFloat(normalized))
+                        if index == 0 {
+                            path.move(to: CGPoint(x: x, y: geo.size.height))
+                            path.addLine(to: CGPoint(x: x, y: y))
+                        } else {
+                            path.addLine(to: CGPoint(x: x, y: y))
+                        }
+                    }
+                    path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height))
+                    path.closeSubpath()
+                }
+                .fill(
+                    LinearGradient(
+                        colors: [color.opacity(0.32), color.opacity(0.02)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+                Path { path in
+                    for (index, val) in safeValues.enumerated() {
+                        let x = safeValues.count > 1 ? geo.size.width * CGFloat(index) / CGFloat(safeValues.count - 1) : geo.size.width / 2
+                        let normalized = (val - minVal) / range
+                        let y = geo.size.height * (1.0 - CGFloat(normalized))
+                        if index == 0 {
+                            path.move(to: CGPoint(x: x, y: y))
+                        } else {
+                            path.addLine(to: CGPoint(x: x, y: y))
+                        }
+                    }
+                }
+                .stroke(color, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+}
+
+struct PipelineStageDots: View {
+    let stage: TrainingPipelineStage
+
+    private var activeIndex: Int {
+        switch stage {
+        case .pretraining: return 0
+        case .awaitingMidTraining, .midTraining: return 1
+        case .awaitingSFT, .sft: return 2
+        case .awaitingPostTraining, .postTraining: return 3
+        case .awaitingRedTeam, .redTeaming: return 4
+        }
+    }
+
+    private let labels = ["预训", "退火", "SFT", "RL", "红队"]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<5, id: \.self) { idx in
+                HStack(spacing: 3) {
+                    Circle()
+                        .fill(idx < activeIndex ? TerminalTheme.accentGreen : (idx == activeIndex ? TerminalTheme.accentCyan : TerminalTheme.surfaceElevated))
+                        .frame(width: 7, height: 7)
+                    Text(labels[idx])
+                        .font(.system(size: 9, weight: idx == activeIndex ? .bold : .medium, design: .monospaced))
+                        .foregroundColor(idx <= activeIndex ? .white : TerminalTheme.textSecondary)
+                }
+                if idx < 4 {
+                    Rectangle()
+                        .fill(idx < activeIndex ? TerminalTheme.accentGreen.opacity(0.6) : TerminalTheme.border)
+                        .frame(height: 1)
+                }
+            }
+        }
     }
 }
