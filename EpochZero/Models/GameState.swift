@@ -99,6 +99,9 @@ struct GameState: Codable {
     // R&D Center: Core Techs, Active Projects & Commercial AI Products
     var unlockedTechs: [CoreTechItem] = []
     var launchedProducts: [AIProductType] = []
+    var productLevels: [String: Int] = [:]
+    var ablationBreakthroughBonusElo: Int = 0
+    var ablationCooldownMonths: Int = 0
     var activeArchResearch: ActiveArchResearch? = nil
     var activeTechResearch: ActiveTechResearch? = nil
     var unlockedHardwareTechs: [HardwareTechItem] = []
@@ -244,6 +247,9 @@ struct GameState: Codable {
         powerCapacityMW = try c.decodeIfPresent(Double.self, forKey: .powerCapacityMW) ?? d.powerCapacityMW
         unlockedTechs = try c.decodeIfPresent([CoreTechItem].self, forKey: .unlockedTechs) ?? d.unlockedTechs
         launchedProducts = try c.decodeIfPresent([AIProductType].self, forKey: .launchedProducts) ?? d.launchedProducts
+        productLevels = try c.decodeIfPresent([String: Int].self, forKey: .productLevels) ?? [:]
+        ablationBreakthroughBonusElo = try c.decodeIfPresent(Int.self, forKey: .ablationBreakthroughBonusElo) ?? 0
+        ablationCooldownMonths = try c.decodeIfPresent(Int.self, forKey: .ablationCooldownMonths) ?? 0
         activeArchResearch = try c.decodeIfPresent(ActiveArchResearch.self, forKey: .activeArchResearch)
         activeTechResearch = try c.decodeIfPresent(ActiveTechResearch.self, forKey: .activeTechResearch)
         unlockedHardwareTechs = try c.decodeIfPresent([HardwareTechItem].self, forKey: .unlockedHardwareTechs) ?? d.unlockedHardwareTechs
@@ -555,9 +561,45 @@ struct GameState: Codable {
         return max(0, cash / abs(net))
     }
 
+    func productLevel(for prod: AIProductType) -> Int {
+        max(1, min(4, productLevels[prod.id] ?? 1))
+    }
+
+    var totalRDTPSBonus: Double {
+        let techTPS = unlockedTechs.reduce(0.0) { $0 + $1.tpsBonus }
+        let hwTPS = unlockedHardwareTechs.reduce(0.0) { $0 + $1.tpsBonus }
+        return techTPS + hwTPS + Double(inferenceStackLevel) * 18.0
+    }
+
+    var totalRDComputeMultiplier: Double {
+        var mult = 1.0
+        if unlockedTechs.contains(.flashAttention) { mult *= 1.18 }
+        if unlockedTechs.contains(.fp4Kernels) { mult *= 1.20 }
+        if unlockedTechs.contains(.ptxCustomKernels) { mult *= 1.12 }
+        if unlockedHardwareTechs.contains(.opticalInterconnect) { mult *= 1.18 }
+        if unlockedHardwareTechs.contains(.cpoSiliconPhotonics) { mult *= 1.22 }
+        if unlockedHardwareTechs.contains(.customNVL72Rack) { mult *= 1.20 }
+        if unlockedHardwareTechs.contains(.waferScaleEngine) { mult *= 1.35 }
+        if builtDataCenters.contains(.memphisColossus) { mult *= 1.12 }
+        if builtDataCenters.contains(.stargateGigawatt) { mult *= 1.25 }
+        if hasCustomASIC { mult *= 1.45 }
+        return mult
+    }
+
+    var activeRDCount: Int {
+        var count = 0
+        if activeArchResearch != nil { count += 1 }
+        if activeTechResearch != nil { count += 1 }
+        if activeMultimodalResearch != nil { count += 1 }
+        if activeHardwareResearch != nil { count += 1 }
+        if activeDCConstruction != nil { count += 1 }
+        return count
+    }
+
     func estimatedProductMonthlyRevenue(_ prod: AIProductType) -> Double {
         let bestEloRatio = max(0.35, min(1.8, Double(max(0, bestPlayerElo - 850)) / 500.0))
-        var mult = bestEloRatio * orgEfficiency
+        let levelBonus = 1.0 + Double(productLevel(for: prod) - 1) * 0.35
+        var mult = bestEloRatio * orgEfficiency * levelBonus
         if prod == .codingAgentIDE {
             let codeAcqBonus = acquiredStartupIds.contains("acq_code_ide") ? 0.25 : 0.0
             mult *= (1.0 + Double(harnessLevel) * 0.14 + (unlockedTechs.contains(.mcpSandbox) ? 0.22 : 0.0) + codeAcqBonus)

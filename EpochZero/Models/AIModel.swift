@@ -261,6 +261,36 @@ enum CoreTechItem: String, Codable, CaseIterable, Identifiable {
         case .pdDisaggregated: return "推理并发上限翻倍 (+100%)，彻底告别 HTTP 429"
         }
     }
+
+    var category: CoreTechCategory {
+        switch self {
+        case .flashDecoding, .continuousBatching, .fp4Kernels, .ptxCustomKernels, .w4a4Quant, .speculativeMTP, .sramWaferServing:
+            return .tpsSpeed
+        case .flashAttention, .prefixCaching, .mlaKV, .pdDisaggregated:
+            return .computeMemory
+        case .ropeYaRN, .grpoFramework, .mcpSandbox, .mechInterp, .syntheticVerifier:
+            return .intelligenceSafety
+        }
+    }
+}
+
+enum CoreTechCategory: String, CaseIterable, Identifiable {
+    case all = "全部"
+    case tpsSpeed = "TPS 极速"
+    case computeMemory = "显存降本"
+    case intelligenceSafety = "智力安全"
+
+    var id: String { rawValue }
+}
+
+enum RDTrackType: String, CaseIterable, Identifiable {
+    case architecture = "前沿架构"
+    case coreTech = "底层技术"
+    case multimodal = "多模态专项"
+    case hardware = "硬件自研"
+    case dataCenter = "算力中心"
+
+    var id: String { rawValue }
 }
 
 // MARK: - 6 Launchable AI Commercial Products (R&D Center)
@@ -463,16 +493,24 @@ enum MidTrainingStrategy: String, Codable, CaseIterable, Identifiable {
     case skip = "跳过中期退火（省时间）"
     case codeMathAnneal = "代码/数学高密语料退火"
     case longContextExt = "百万级长上下文持续预训练"
+    case hybridAnnealAndCtx = "全栈高密退火 + 百万上下文联合扩展"
 
     var id: String { rawValue }
 
-    var months: Int { self == .skip ? 0 : 1 }
+    var months: Int {
+        switch self {
+        case .skip: return 0
+        case .codeMathAnneal, .longContextExt: return 1
+        case .hybridAnnealAndCtx: return 2
+        }
+    }
 
     var costUSD: Double {
         switch self {
         case .skip: return 0
         case .codeMathAnneal: return 260_000
         case .longContextExt: return 340_000
+        case .hybridAnnealAndCtx: return 580_000
         }
     }
 
@@ -481,14 +519,16 @@ enum MidTrainingStrategy: String, Codable, CaseIterable, Identifiable {
         case .skip: return -18
         case .codeMathAnneal: return 26
         case .longContextExt: return 20
+        case .hybridAnnealAndCtx: return 42
         }
     }
 
     var summary: String {
         switch self {
-        case .skip: return "0 耗时 · 免费；但知识密度偏低（Elo -18），上下文保持 32K"
+        case .skip: return "0 耗时 · 免费；但知识密度偏低（Elo -18），上下文保持 128K"
         case .codeMathAnneal: return "1 个月 · $260K；大幅抬升代码/数学基座能力（Elo +26）"
-        case .longContextExt: return "1 个月 · $340K；上下文窗口暴涨至 256K–1M（Elo +20）"
+        case .longContextExt: return "1 个月 · $340K；上下文窗口暴涨至 256K–2M（Elo +20）"
+        case .hybridAnnealAndCtx: return "2 个月 · $580K；代码/数学密度与超长上下文双拉满（Elo +42）"
         }
     }
 }
@@ -497,6 +537,7 @@ enum SFTStrategy: String, Codable, CaseIterable, Identifiable {
     case skip = "跳过 SFT（仅用原始基座）"
     case distilledSFT = "蒸馏指令微调（低成本快速）"
     case expertHumanSFT = "顶级专家手工精标 SFT + ToolUse"
+    case agenticTrajectorySFT = "Agent 轨迹与代码沙盒全量精调"
 
     var id: String { rawValue }
 
@@ -507,6 +548,7 @@ enum SFTStrategy: String, Codable, CaseIterable, Identifiable {
         case .skip: return 0
         case .distilledSFT: return 160_000
         case .expertHumanSFT: return 480_000
+        case .agenticTrajectorySFT: return 620_000
         }
     }
 
@@ -515,6 +557,7 @@ enum SFTStrategy: String, Codable, CaseIterable, Identifiable {
         case .skip: return -45
         case .distilledSFT: return 16
         case .expertHumanSFT: return 34
+        case .agenticTrajectorySFT: return 42
         }
     }
 
@@ -522,7 +565,8 @@ enum SFTStrategy: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .skip: return "0 耗时 · 免费；模型不会遵循复杂指令（Elo -45）"
         case .distilledSFT: return "1 个月 · $160K；快速具备对话与基础工具调用（Elo +16）"
-        case .expertHumanSFT: return "1 个月 · $480K；顶级指令跟随与 Agent 工具调用（Elo +34）"
+        case .expertHumanSFT: return "1 个月 · $480K；顶级指令跟随与多轮对话（Elo +34）"
+        case .agenticTrajectorySFT: return "1 个月 · $620K；海量真实 SWE 沙盒轨迹精调（Elo +42，SWE 暴涨）"
         }
     }
 }
@@ -532,6 +576,7 @@ enum PostTrainingStrategy: String, Codable, CaseIterable, Identifiable {
     case standardRLHF = "标准 RLHF / DPO 人类偏好对齐"
     case reasoningGRPO = "深度推理 RL (GRPO / 长思考链)"
     case constitutionalSafety = "宪法安全对齐 (Constitutional AI)"
+    case hybridReasoningSafety = "推理 GRPO + 宪法安全双轨强化"
 
     var id: String { rawValue }
 
@@ -539,8 +584,7 @@ enum PostTrainingStrategy: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .skipBase: return 0
         case .standardRLHF: return 1
-        case .reasoningGRPO: return 2
-        case .constitutionalSafety: return 2
+        case .reasoningGRPO, .constitutionalSafety, .hybridReasoningSafety: return 2
         }
     }
 
@@ -550,6 +594,7 @@ enum PostTrainingStrategy: String, Codable, CaseIterable, Identifiable {
         case .standardRLHF: return 280_000
         case .reasoningGRPO: return 950_000
         case .constitutionalSafety: return 620_000
+        case .hybridReasoningSafety: return 1_350_000
         }
     }
 
@@ -559,6 +604,7 @@ enum PostTrainingStrategy: String, Codable, CaseIterable, Identifiable {
         case .standardRLHF: return 22
         case .reasoningGRPO: return 58
         case .constitutionalSafety: return 18
+        case .hybridReasoningSafety: return 64
         }
     }
 
@@ -568,6 +614,7 @@ enum PostTrainingStrategy: String, Codable, CaseIterable, Identifiable {
         case .standardRLHF: return 6
         case .reasoningGRPO: return -4
         case .constitutionalSafety: return 20
+        case .hybridReasoningSafety: return 14
         }
     }
 
@@ -577,6 +624,7 @@ enum PostTrainingStrategy: String, Codable, CaseIterable, Identifiable {
         case .standardRLHF: return -3
         case .reasoningGRPO: return 6
         case .constitutionalSafety: return -14
+        case .hybridReasoningSafety: return -10
         }
     }
 
@@ -586,24 +634,54 @@ enum PostTrainingStrategy: String, Codable, CaseIterable, Identifiable {
         case .standardRLHF: return "1 个月 · $280K；稳健提升对话体验（Elo +22，安全 +6）"
         case .reasoningGRPO: return "2 个月 · $950K；数学/代码/草莓题飙升（Elo +58）"
         case .constitutionalSafety: return "2 个月 · $620K；大幅拉高安全对齐（+20）与政府信任（监管 -14）"
+        case .hybridReasoningSafety: return "2 个月 · $1.35M；鱼与熊掌兼得！长思考链 + 宪法护栏（Elo +64，安全 +14）"
         }
     }
 }
 
 enum RedTeamStrategy: String, Codable, CaseIterable, Identifiable {
     case deepAudit = "深度红队安全压测 + FP8 推理量化（1 个月）"
+    case quantDistillTurbo = "红队审计 + FP4/投机采样极限加速（1 个月）"
     case shipImmediately = "跳过红队与量化 · 立刻抢发上线！"
 
     var id: String { rawValue }
 
-    var months: Int { self == .deepAudit ? 1 : 0 }
-    var costUSD: Double { self == .deepAudit ? 320_000 : 0 }
-    var safetyDelta: Double { self == .deepAudit ? 14 : -15 }
-    var regDelta: Double { self == .deepAudit ? -12 : 16 }
+    var months: Int { self == .shipImmediately ? 0 : 1 }
+
+    var costUSD: Double {
+        switch self {
+        case .deepAudit: return 320_000
+        case .quantDistillTurbo: return 580_000
+        case .shipImmediately: return 0
+        }
+    }
+
+    var safetyDelta: Double {
+        switch self {
+        case .deepAudit, .quantDistillTurbo: return 14
+        case .shipImmediately: return -15
+        }
+    }
+
+    var regDelta: Double {
+        switch self {
+        case .deepAudit, .quantDistillTurbo: return -12
+        case .shipImmediately: return 16
+        }
+    }
+
+    var speedMultiplier: Double {
+        switch self {
+        case .deepAudit: return 1.25
+        case .quantDistillTurbo: return 1.42
+        case .shipImmediately: return 1.0
+        }
+    }
 
     var summary: String {
         switch self {
         case .deepAudit: return "耗时 1 个月 · $320K；安全 +14、监管 -12、线上 tok/s 速度 +25%"
+        case .quantDistillTurbo: return "耗时 1 个月 · $580K；安全 +14、监管 -12、线上 tok/s 暴涨 +42%！"
         case .shipImmediately: return "立刻进发布会抢跑！但安全 -15、监管 +16，易引发越狱/失控丑闻"
         }
     }
@@ -1080,6 +1158,88 @@ enum TrainingTokenBudget: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum TrainingDataMix: String, Codable, CaseIterable, Identifiable {
+    case balanced = "均衡通用配比"
+    case codeHeavy = "代码与工程仓优先"
+    case mathScience = "数学定理与 STEM 优先"
+    case longCtxMultilingual = "超长文与多语言增强"
+    case creativeDialogue = "人类对话与写作精雕"
+
+    var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .balanced: return "均衡通用"
+        case .codeHeavy: return "代码专精"
+        case .mathScience: return "数理专精"
+        case .longCtxMultilingual: return "长文多语"
+        case .creativeDialogue: return "对话文风"
+        }
+    }
+
+    var eloDelta: Double {
+        switch self {
+        case .balanced: return 0
+        case .codeHeavy: return 6
+        case .mathScience: return 8
+        case .longCtxMultilingual: return 10
+        case .creativeDialogue: return 8
+        }
+    }
+
+    var sweBoost: Double {
+        switch self {
+        case .codeHeavy: return 0.085
+        case .mathScience: return 0.02
+        default: return 0.0
+        }
+    }
+
+    var mathBoost: Double {
+        switch self {
+        case .mathScience: return 0.095
+        case .codeHeavy: return 0.015
+        default: return 0.0
+        }
+    }
+
+    var gpqaBoost: Double {
+        switch self {
+        case .mathScience: return 0.07
+        case .longCtxMultilingual: return 0.03
+        default: return 0.0
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .balanced: return "通用知识/代码/数学均衡分布，各项指标无明显短板"
+        case .codeHeavy: return "45% 高质量开源代码仓与 PR Diff：SWE-bench 与 AA 编程大幅飙升"
+        case .mathScience: return "形式化证明、arXiv 论文与奥赛题库：MATH/GPQA 与推理深度拉满"
+        case .longCtxMultilingual: return "长文档与多语言高质量精洗语料：上下文窗口升档且 Elo +10"
+        case .creativeDialogue: return "精挑文学/创意与高质量对话：减少 AI 味、拉高 C 端留存与口碑"
+        }
+    }
+}
+
+enum TrainingRecipePreset: String, CaseIterable, Identifiable {
+    case flagshipFrontier = "🏆 旗舰冲榜"
+    case speedMini = "⚡️ 极速小模型"
+    case reasoningSpecialist = "🧠 数理编程"
+    case multimodalViral = "🎨 多模态破圈"
+
+    var id: String { rawValue }
+
+    var hint: String {
+        switch self {
+        case .flagshipFrontier: return "最高可用架构 + 最大可承接规模，直冲 AA 榜首"
+        case .speedMini: return "7B/1.5B 极限过训练，主攻高 TPS 与极致低价"
+        case .reasoningSpecialist: return "推理架构 + 精洗代码/数理配比，血洗 SWE 与 MATH"
+        case .multimodalViral: return "自动挂载已解锁多模态模块，引爆全网流量与创收"
+        }
+    }
+}
+
 struct ActiveTrainingJob: Codable, Identifiable {
     let id: UUID
     var name: String
@@ -1088,13 +1248,21 @@ struct ActiveTrainingJob: Codable, Identifiable {
     let architecture: ModelArchitecture
     let scale: ParameterScale
     let dataStrategy: DataStrategy
+    var dataMix: TrainingDataMix = .balanced
     var precision: TrainingPrecision = .bf16Balanced
     var tokenBudget: TrainingTokenBudget = .standardChinchilla
     let totalComputeNeeded: Double
     var completedCompute: Double
     var currentLoss: Double
+    var lossHistory: [Double] = [4.2]
+    var spikeIndices: [Int] = []
     var qualityAccumulation: Double
     var hadLossSpike: Bool
+    var spikeMitigated: Bool = false
+    var overclockActive: Bool = false
+    var lrStabilized: Bool = false
+    var distilledFromModelName: String? = nil
+    var extraEloBonus: Int = 0
     let startYear: Int
     let startMonth: Int
 
@@ -1108,6 +1276,104 @@ struct ActiveTrainingJob: Codable, Identifiable {
 
     var progress: Double {
         min(1.0, completedCompute / max(1.0, totalComputeNeeded))
+    }
+
+    init(
+        id: UUID,
+        name: String,
+        domain: ModelDomain = .llm,
+        multimodalModules: [MultimodalCapability] = [],
+        architecture: ModelArchitecture,
+        scale: ParameterScale,
+        dataStrategy: DataStrategy,
+        dataMix: TrainingDataMix = .balanced,
+        precision: TrainingPrecision = .bf16Balanced,
+        tokenBudget: TrainingTokenBudget = .standardChinchilla,
+        totalComputeNeeded: Double,
+        completedCompute: Double,
+        currentLoss: Double,
+        lossHistory: [Double] = [4.2],
+        spikeIndices: [Int] = [],
+        qualityAccumulation: Double,
+        hadLossSpike: Bool,
+        spikeMitigated: Bool = false,
+        overclockActive: Bool = false,
+        lrStabilized: Bool = false,
+        distilledFromModelName: String? = nil,
+        extraEloBonus: Int = 0,
+        startYear: Int,
+        startMonth: Int,
+        stage: TrainingPipelineStage = .pretraining,
+        stageMonthsRemaining: Int = 0,
+        midTrainingChoice: MidTrainingStrategy? = nil,
+        sftChoice: SFTStrategy? = nil,
+        postTrainingChoice: PostTrainingStrategy? = nil,
+        redTeamChoice: RedTeamStrategy? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.domain = domain
+        self.multimodalModules = multimodalModules
+        self.architecture = architecture
+        self.scale = scale
+        self.dataStrategy = dataStrategy
+        self.dataMix = dataMix
+        self.precision = precision
+        self.tokenBudget = tokenBudget
+        self.totalComputeNeeded = totalComputeNeeded
+        self.completedCompute = completedCompute
+        self.currentLoss = currentLoss
+        self.lossHistory = lossHistory
+        self.spikeIndices = spikeIndices
+        self.qualityAccumulation = qualityAccumulation
+        self.hadLossSpike = hadLossSpike
+        self.spikeMitigated = spikeMitigated
+        self.overclockActive = overclockActive
+        self.lrStabilized = lrStabilized
+        self.distilledFromModelName = distilledFromModelName
+        self.extraEloBonus = extraEloBonus
+        self.startYear = startYear
+        self.startMonth = startMonth
+        self.stage = stage
+        self.stageMonthsRemaining = stageMonthsRemaining
+        self.midTrainingChoice = midTrainingChoice
+        self.sftChoice = sftChoice
+        self.postTrainingChoice = postTrainingChoice
+        self.redTeamChoice = redTeamChoice
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        domain = try c.decodeIfPresent(ModelDomain.self, forKey: .domain) ?? .llm
+        multimodalModules = try c.decodeIfPresent([MultimodalCapability].self, forKey: .multimodalModules) ?? []
+        architecture = try c.decode(ModelArchitecture.self, forKey: .architecture)
+        scale = try c.decode(ParameterScale.self, forKey: .scale)
+        dataStrategy = try c.decode(DataStrategy.self, forKey: .dataStrategy)
+        dataMix = try c.decodeIfPresent(TrainingDataMix.self, forKey: .dataMix) ?? .balanced
+        precision = try c.decodeIfPresent(TrainingPrecision.self, forKey: .precision) ?? .bf16Balanced
+        tokenBudget = try c.decodeIfPresent(TrainingTokenBudget.self, forKey: .tokenBudget) ?? .standardChinchilla
+        totalComputeNeeded = try c.decode(Double.self, forKey: .totalComputeNeeded)
+        completedCompute = try c.decode(Double.self, forKey: .completedCompute)
+        currentLoss = try c.decode(Double.self, forKey: .currentLoss)
+        lossHistory = try c.decodeIfPresent([Double].self, forKey: .lossHistory) ?? [4.2, currentLoss]
+        spikeIndices = try c.decodeIfPresent([Int].self, forKey: .spikeIndices) ?? []
+        qualityAccumulation = try c.decode(Double.self, forKey: .qualityAccumulation)
+        hadLossSpike = try c.decode(Bool.self, forKey: .hadLossSpike)
+        spikeMitigated = try c.decodeIfPresent(Bool.self, forKey: .spikeMitigated) ?? false
+        overclockActive = try c.decodeIfPresent(Bool.self, forKey: .overclockActive) ?? false
+        lrStabilized = try c.decodeIfPresent(Bool.self, forKey: .lrStabilized) ?? false
+        distilledFromModelName = try c.decodeIfPresent(String.self, forKey: .distilledFromModelName)
+        extraEloBonus = try c.decodeIfPresent(Int.self, forKey: .extraEloBonus) ?? 0
+        startYear = try c.decode(Int.self, forKey: .startYear)
+        startMonth = try c.decode(Int.self, forKey: .startMonth)
+        stage = try c.decodeIfPresent(TrainingPipelineStage.self, forKey: .stage) ?? .pretraining
+        stageMonthsRemaining = try c.decodeIfPresent(Int.self, forKey: .stageMonthsRemaining) ?? 0
+        midTrainingChoice = try c.decodeIfPresent(MidTrainingStrategy.self, forKey: .midTrainingChoice)
+        sftChoice = try c.decodeIfPresent(SFTStrategy.self, forKey: .sftChoice)
+        postTrainingChoice = try c.decodeIfPresent(PostTrainingStrategy.self, forKey: .postTrainingChoice)
+        redTeamChoice = try c.decodeIfPresent(RedTeamStrategy.self, forKey: .redTeamChoice)
     }
 }
 
@@ -1296,6 +1562,24 @@ struct ActiveDCConstruction: Codable {
     let totalMonths: Int
 }
 
+// MARK: - Live Pretraining / Pipeline Prediction Snapshot
+struct TrainingPrediction {
+    let totalComputeNeeded: Double
+    let estMonths: Int
+    let estElo: Int
+    let estAAIntel: Int
+    let estAACoding: Int
+    let estAAMath: Int
+    let estRank: Int
+    let totalBoardCount: Int
+    let estTPS: Double
+    let estTTFT: Double
+    let estSpikeRiskPct: Int
+    let estContextWindow: String
+    let ablationBonusUsed: Int
+    let teacherBonusUsed: Int
+}
+
 // MARK: - Internal Model Vault (Trained under Codename, Named & Launched Later!)
 struct VaultedModel: Codable, Identifiable {
     let id: UUID
@@ -1312,6 +1596,8 @@ struct VaultedModel: Codable, Identifiable {
     let contextWindow: String
     let completedYear: Int
     let completedMonth: Int
+    var dataMix: TrainingDataMix? = nil
+    var distilledFrom: String? = nil
 }
 
 // MARK: - PR Campaigns, Standalone Press Conferences & Media Interviews
