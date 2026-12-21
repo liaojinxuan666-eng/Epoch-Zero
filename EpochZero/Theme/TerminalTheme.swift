@@ -13,6 +13,20 @@ enum TerminalTheme {
     static let accentPurple = Color(red: 0.659, green: 0.490, blue: 0.980)
     static let textPrimary = Color.white
     static let textSecondary = Color.white.opacity(0.65)
+
+    static func color(hex: String) -> Color {
+        var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("#") {
+            cleaned.removeFirst()
+        }
+        guard cleaned.count == 6, let rgb = UInt64(cleaned, radix: 16) else {
+            return accentCyan
+        }
+        let r = Double((rgb & 0xFF0000) >> 16) / 255.0
+        let g = Double((rgb & 0x00FF00) >> 8) / 255.0
+        let b = Double(rgb & 0x0000FF) / 255.0
+        return Color(red: r, green: g, blue: b)
+    }
 }
 
 enum Haptics {

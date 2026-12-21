@@ -15,7 +15,7 @@ struct CompanyHubView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            LazyVStack(spacing: 14) {
                 profileCard
                 executiveActionsCard
                 safetyAndRegulationCard
@@ -70,16 +70,22 @@ struct CompanyHubView: View {
     }
 
     private var profileCard: some View {
-        GlassCard {
+        let aaBoard = engine.aaLeaderboard(sortBy: .intelligence)
+        let playerAARank = aaBoard.firstIndex(where: { $0.isPlayer }).map { $0 + 1 }
+        let activeLabsCount = engine.state.competitors.filter { $0.isActive && !$0.acquired }.count
+
+        return GlassCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(engine.state.companyName)
                             .font(.system(size: 18, weight: .bold))
                             .foregroundColor(.white)
+                            .lineLimit(1)
                         Text("创始人 \(engine.state.founderName) · \(engine.state.origin.flag) \(engine.state.origin.rawValue) · 总部 \(engine.state.hq.rawValue)")
                             .font(.system(size: 11))
                             .foregroundColor(TerminalTheme.textSecondary)
+                            .lineLimit(1)
                     }
                     Spacer()
                     TagPill(text: engine.state.fundingStage.title, color: TerminalTheme.accentCyan)
@@ -87,6 +93,13 @@ struct CompanyHubView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
+                        if let rank = playerAARank {
+                            TagPill(
+                                text: rank == 1 ? "👑 AA 全球 #1" : "AA #\(rank)/\(aaBoard.count)",
+                                color: rank == 1 ? TerminalTheme.accentAmber : TerminalTheme.accentCyan
+                            )
+                        }
+                        TagPill(text: "在场竞品 \(activeLabsCount) 家", color: TerminalTheme.accentGreen)
                         TagPill(text: engine.state.background.rawValue, color: TerminalTheme.accentPurple)
                         ForEach(engine.state.talents) { talent in
                             TagPill(text: "✦ \(talent.rawValue)", color: TerminalTheme.accentAmber)
@@ -312,6 +325,7 @@ struct CompanyHubView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
+            .multilineTextAlignment(.leading)
         }
     }
 

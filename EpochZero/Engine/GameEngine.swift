@@ -36,27 +36,38 @@ struct ArenaEntry: Identifiable {
 
 enum AASortMetric: String, CaseIterable, Identifiable {
     case intelligence = "综合智力"
-    case coding = "代码"
-    case math = "数学推理"
-    case speed = "速度 tok/s"
-    case price = "性价比 $/1M"
-
+    case coding = "编程"
+    case math = "数学"
+    case speed = "速度"
+    case latency = "延迟"
+    case price = "价格"
+    case context = "上下文"
     var id: String { rawValue }
 }
 
-struct AALeaderboardEntry: Identifiable {
+struct AALeaderboardEntry: Identifiable, Hashable {
     let id: String
+    let companyId: String
     let companyName: String
+    let shortCompanyName: String
+    let providerColorHex: String
     let modelName: String
-    let intelligenceIndex: Int   // 0-100 AA Intelligence Index
-    let codingIndex: Int         // 0-100
-    let mathIndex: Int           // 0-100
-    let tokensPerSec: Double     // Output speed
-    let pricePerMillion: Double  // Blended $/1M tokens
+    let tierLabel: String
+    let intelligenceIndex: Int
+    let codingIndex: Int
+    let mathIndex: Int
+    let tokensPerSec: Double
+    let ttftSeconds: Double
+    let inputPricePer1M: Double
+    let outputPricePer1M: Double
+    let pricePerMillion: Double
     let contextWindow: String
+    let contextTokensK: Int
     let elo: Int
     let isPlayer: Bool
     let isOpenSource: Bool
+    let isReasoning: Bool
+    let isAcquiredLab: Bool
 }
 
 @MainActor
@@ -73,6 +84,8 @@ final class GameEngine: ObservableObject {
     private var pendingEventQueue: [HistoricalEvent] = []
     private let events: [HistoricalEvent]
     private let saveKey = "epoch_zero_save_v11"
+    private var lastOfficialReplyMonthKey: Int = -1
+    private var wasPlayerAAKingLastTick: Bool = false
 
     init() {
         self.events = DataLoader.loadHistoricalEvents()
@@ -83,10 +96,30 @@ final class GameEngine: ObservableObject {
             for template in MarketStock.initialMarket(forYear: decoded.year) where !existingTickers.contains(template.ticker) {
                 decoded.stocks.append(template)
             }
+            // Migrate newly added competitors (up to 22-company roster) seamlessly into existing saves
+            let existingCompIds = Set(decoded.competitors.map { $0.id })
+            let currentYM = decoded.year * 100 + decoded.month
+            let eraCeiling = Self.eraEloCeiling(forYear: decoded.year)
+            for var template in Competitor.initialRoster() where !existingCompIds.contains(template.id) {
+                let entryYM = template.entryYear * 100 + template.entryMonth
+                if decoded.acquiredCompetitorIds.contains(template.id) {
+                    template.isActive = false
+                    template.isAcquired = true
+                } else if entryYM <= currentYM {
+                    template.isActive = true
+                    template.flagshipModel = template.evolvedFlagship(year: decoded.year, month: decoded.month)
+                    let monthsActive = max(0, (decoded.year - template.entryYear) * 12 + (decoded.month - template.entryMonth))
+                    let grownElo = template.arenaElo + Int(Double(monthsActive) * template.monthlyGrowthRate * 0.72)
+                    template.arenaElo = min(eraCeiling - 12, max(template.arenaElo, grownElo))
+                    template.valuationBillions = min(800.0, template.valuationBillions * pow(1.007, Double(monthsActive)))
+                }
+                decoded.competitors.append(template)
+            }
             self.state = decoded
         } else {
             self.state = GameState()
         }
+        self.wasPlayerAAKingLastTick = computeIsPlayerAAKing()
     }
 
     // MARK: - Persistence
@@ -106,6 +139,8 @@ final class GameEngine: ObservableObject {
         activeReleaseVaultModel = nil
         showVictorySheet = false
         showBankruptcySheet = false
+        lastOfficialReplyMonthKey = -1
+        wasPlayerAAKingLastTick = false
     }
 
     func showToast(_ message: String) {
@@ -158,9 +193,13 @@ final class GameEngine: ObservableObject {
             fresh.gpuInventory = [GPUType.teslaV100.rawValue: 8]
             fresh.powerCapacityMW = 0.50
             fresh.vcHypeIndex = 1.35
-            for idx in fresh.competitors.indices where fresh.competitors[idx].isActive {
-                fresh.competitors[idx].arenaElo = max(fresh.competitors[idx].arenaElo, 1020 + Int.random(in: 0...45))
-                fresh.competitors[idx].flagshipModel = fresh.competitors[idx].evolvedFlagship(year: 2020, month: 6)
+            for idx in fresh.competitors.indices {
+                let c = fresh.competitors[idx]
+                if c.isActive || c.entryYear < 2020 || (c.entryYear == 2020 && c.entryMonth <= 6) {
+                    fresh.competitors[idx].isActive = true
+                    fresh.competitors[idx].arenaElo = max(c.arenaElo, 1020 + Int.random(in: 0...45))
+                    fresh.competitors[idx].flagshipModel = c.evolvedFlagship(year: 2020, month: 6)
+                }
             }
         } else if era == .chatgptEve2022 {
             fresh.unlockedArchitectures = [.lstm, .transformerDense, .encoderDecoderT5, .transformerRLHF]
@@ -172,7 +211,8 @@ final class GameEngine: ObservableObject {
                 "google": 1170,
                 "meta": 1110,
                 "anthropic": 1125,
-                "zhipu": 1095
+                "zhipu": 1095,
+                "cohere": 1090
             ]
             for idx in fresh.competitors.indices {
                 let c = fresh.competitors[idx]
@@ -212,7 +252,14 @@ final class GameEngine: ObservableObject {
                 content: "Show HN: \(fresh.companyName) 在 \(fresh.hq.shortName) 正式成立（初始资金 \(Formatters.currency(fresh.cash))）。算力配额和电费可不便宜，祝好运！",
                 likes: 218,
                 year: fresh.year,
-                month: fresh.month
+                month: fresh.month,
+                tag: "#创业启航",
+                reposts: 46,
+                replies: [
+                    "bay_area_angel: 创始人 \(fresh.founderName) 履历很硬核，先插眼观望首款模型跑分！",
+                    "gpu_infra_guy: 提醒一下，早点抢电力配额和显卡，后面全行业都要缺卡的 ⚡️"
+                ],
+                sentiment: "热议"
             )
         ]
 
@@ -220,6 +267,8 @@ final class GameEngine: ObservableObject {
         activeEventPopup = nil
         showVictorySheet = false
         showBankruptcySheet = false
+        lastOfficialReplyMonthKey = -1
+        wasPlayerAAKingLastTick = false
         state = fresh
         refreshMonthlyTalentPool()
         checkAndTriggerHistoricalEvents()
@@ -264,8 +313,8 @@ final class GameEngine: ObservableObject {
         if crossedMonth {
             advanceMonth(pretrainingAlreadyAdvanced: true)
         } else {
-            generateAmbientSocialPost()
-            if Double.random(in: 0...1) < 0.45 {
+            generateDiverseAmbientSocialPosts(count: 1)
+            if Double.random(in: 0...1) < 0.48 {
                 generateReactiveSocialBuzz()
             }
             if Double.random(in: 0...1) < 0.38 {
@@ -447,13 +496,10 @@ final class GameEngine: ObservableObject {
             maybeTriggerDynamicIndustryEvent()
         }
 
-        // Lively real-world social buzz & news feed (ambient + reactive!)
+        // Lively real-world social buzz & news feed (2-3 diverse platforms + reactive + AA #1 buzz!)
         generateReactiveSocialBuzz()
-        generateAmbientSocialPost()
-        generateAmbientSocialPost()
-        if Double.random(in: 0...1) < 0.70 {
-            generateAmbientSocialPost()
-        }
+        generateDiverseAmbientSocialPosts(count: Int.random(in: 2...3))
+        checkAndCelebrateAAKingChange()
         if Double.random(in: 0...1) < 0.82 {
             generateAmbientIndustryNews()
         }
@@ -1094,12 +1140,53 @@ final class GameEngine: ObservableObject {
 
     // MARK: - Dynamic Competitor Evolution (Real Flagships + Relentless Competition)
     private func activateCompetitorsIfDue() {
+        let entryPlatforms: [SocialPlatform] = [.x, .hackerNews, .bilibili, .cnCommunity, .discord]
+        var entrySocialCount = 0
+
         for idx in state.competitors.indices {
             if !state.competitors[idx].isActive && !state.competitors[idx].acquired {
                 let c = state.competitors[idx]
                 if (state.year > c.entryYear) || (state.year == c.entryYear && state.month >= c.entryMonth) {
+                    let flagship = c.evolvedFlagship(year: state.year, month: state.month)
                     state.competitors[idx].isActive = true
-                    state.competitors[idx].flagshipModel = c.evolvedFlagship(year: state.year, month: state.month)
+                    state.competitors[idx].flagshipModel = flagship
+
+                    addUniqueNews(
+                        key: "comp_entry_\(c.id)",
+                        tag: "新锐入局",
+                        headline: "新势力登场：\(c.name)（\(c.hq)）携 \(flagship) 正式杀入全球大模型赛道！",
+                        detail: c.prefersOpenSource
+                            ? "\(c.name) 主打开源开放路线，AA 榜单多款模型矩阵同步上线，行业竞争进一步升温。"
+                            : "\(c.name) 重金押注闭源商业大模型与企业 API，AA 全球横向对比再添劲敌！",
+                        isBreaking: false
+                    )
+
+                    if entrySocialCount < 2 {
+                        let platform = entryPlatforms[(state.totalMonthsPlayed + entrySocialCount) % entryPlatforms.count]
+                        let openNote = c.prefersOpenSource ? "居然直接走开源路线，本地部署党狂喜！" : "首秀定价和速度挺能打，闭源赛道又要卷起来了！"
+                        let handle: String = {
+                            switch platform {
+                            case .x: return "@ai_radar_global"
+                            case .hackerNews: return "frontier_watcher"
+                            case .bilibili: return "硬核AI评测君"
+                            case .cnCommunity: return "知乎 · 大模型观察员"
+                            default: return "lab-tracker"
+                            }
+                        }()
+                        postSocial(
+                            platform: platform,
+                            handle: handle,
+                            content: "新玩家入场！\(c.name) 刚把 \(flagship) 端上 Artificial Analysis 榜单，\(openNote) 坐看 \(state.companyName) 怎么接招 🔥",
+                            likes: Int.random(in: 2400...13500),
+                            tag: "#新势力入局",
+                            replies: [
+                                "bench_runner: 刚在 AA 横向表拉了一下 \(c.shortBrandName) 的数据，速度跟性价比有点东西。",
+                                "dev_choice: 20多家大厂神仙打架，最后受益的还是我们调用 API 的开发者 😂"
+                            ],
+                            sentiment: "热议"
+                        )
+                        entrySocialCount += 1
+                    }
                 }
             }
         }
@@ -1110,6 +1197,7 @@ final class GameEngine: ObservableObject {
         let baseCeiling = eraEloCeiling()
         // Rivals refuse to stay stuck: if player surges ahead, top rivals scale up aggressively!
         let dynamicCeiling = max(baseCeiling, playerBest + 18)
+        var emittedRivalPushNews = false
 
         for idx in state.competitors.indices {
             guard state.competitors[idx].isActive else { continue }
@@ -1118,21 +1206,28 @@ final class GameEngine: ObservableObject {
             // Keep flagship model name historically accurate!
             c.flagshipModel = c.evolvedFlagship(year: state.year, month: state.month)
 
-            if c.arenaElo < dynamicCeiling {
-                let step = Int(Double.random(in: 2.5...c.monthlyGrowthRate))
-                c.arenaElo = min(dynamicCeiling, c.arenaElo + step)
+            // Preserve realistic tier spread across 22 global labs while keeping leaders fierce
+            let tierOffset = c.monthlyGrowthRate < 5.4 ? 26 : (c.monthlyGrowthRate < 6.0 ? 12 : 0)
+            let labCeiling = max(920, dynamicCeiling - tierOffset)
+            if c.arenaElo < labCeiling {
+                let low = min(2.4, c.monthlyGrowthRate)
+                let step = Int(Double.random(in: low...max(low + 0.5, c.monthlyGrowthRate)))
+                c.arenaElo = min(labCeiling, c.arenaElo + step)
             }
 
-            // Aggressive catch-up if player holds #1
-            if playerBest > c.arenaElo + 12 && Double.random(in: 0...1) < 0.16 {
-                c.arenaElo += Int.random(in: 12...26)
-                addUniqueNews(
-                    key: "rival_push_\(c.id)_\(state.year)",
-                    tag: "巨头反扑",
-                    headline: "\(c.name) 投入万卡集群紧急升级 \(c.flagshipModel)！",
-                    detail: "面对 \(state.companyName) 的榜首压制，\(c.name) 加速后训练迭代并宣布 API 降价抢客。",
-                    isBreaking: false
-                )
+            // Aggressive catch-up if player holds #1 (capped to 1 headline per month across 22 labs)
+            if playerBest > c.arenaElo + 12 && Double.random(in: 0...1) < 0.11 {
+                c.arenaElo += Int.random(in: 10...24)
+                if !emittedRivalPushNews {
+                    emittedRivalPushNews = true
+                    addUniqueNews(
+                        key: "rival_push_\(c.id)_\(state.year)",
+                        tag: "巨头反扑",
+                        headline: "\(c.name) 投入万卡集群紧急升级 \(c.flagshipModel)！",
+                        detail: "面对 \(state.companyName) 的榜首压制，\(c.name) 加速后训练迭代并宣布 API 降价抢客。",
+                        isBreaking: false
+                    )
+                }
             }
 
             c.valuationBillions = min(2_500.0, max(0.2, c.valuationBillions * (1.0 + 0.008 * min(2.0, state.vcHypeIndex))))
@@ -1140,8 +1235,8 @@ final class GameEngine: ObservableObject {
         }
     }
 
-    private func eraEloCeiling() -> Int {
-        switch state.year {
+    private static func eraEloCeiling(forYear year: Int) -> Int {
+        switch year {
         case ...2017: return 925
         case 2018: return 990
         case 2019: return 1055
@@ -1152,8 +1247,12 @@ final class GameEngine: ObservableObject {
         case 2024: return 1430
         case 2025: return 1515
         case 2026: return 1610
-        default: return 1610 + (state.year - 2026) * 85
+        default: return 1610 + (year - 2026) * 85
         }
+    }
+
+    private func eraEloCeiling() -> Int {
+        Self.eraEloCeiling(forYear: state.year)
     }
 
     private func recalculateValuation() {
@@ -1664,8 +1763,54 @@ final class GameEngine: ObservableObject {
         }
     }
 
-    // MARK: - Deduplicated Social Media Comment Engine
-    func postSocial(platform: SocialPlatform, handle: String, content: String, likes: Int, tag: String? = nil) {
+    // MARK: - Deduplicated Social Media Comment Engine (8 Platforms + 楼中楼 + 热搜)
+    private var bestPlayerModelDisplayName: String {
+        state.releasedModels.max(by: { $0.eloScore < $1.eloScore })?.name ?? "\(state.companyName) 旗舰版"
+    }
+
+    private func inferSocialSentiment(tag: String?, likes: Int) -> String {
+        let t = tag ?? ""
+        if t.contains("翻车") || t.contains("宕机") || t.contains("告急") || t.contains("谈崩") || t.contains("太贵") || t.contains("取消") {
+            return "吐槽"
+        }
+        if t.contains("危机") || t.contains("溢价") || t.contains("争议") || t.contains("调查") {
+            return "争议"
+        }
+        if t.contains("吃瓜") || t.contains("大瓜") || t.contains("八卦") || t.contains("交锋") || t.contains("撕逼") {
+            return "吃瓜"
+        }
+        if t.contains("架构") || t.contains("开源") || t.contains("硬件") || t.contains("芯片") || t.contains("推理") || t.contains("SLA") || t.contains("安全") || t.contains("AA") {
+            return "硬核"
+        }
+        if likes >= 12_000 || t.contains("登顶") || t.contains("IPO") || t.contains("并购") || t.contains("发布会") || t.contains("兑现") || t.contains("合作") {
+            return "爆火"
+        }
+        return "热议"
+    }
+
+    func postSocial(
+        platform: SocialPlatform,
+        handle: String,
+        content: String,
+        likes: Int,
+        tag: String? = nil,
+        reposts: Int? = nil,
+        replies: [String]? = nil,
+        sentiment: String? = nil
+    ) {
+        let resolvedReposts = reposts ?? max(8, Int(Double(likes) * Double.random(in: 0.14...0.34)))
+        let resolvedReplies: [String]
+        if let provided = replies, !provided.isEmpty {
+            resolvedReplies = provided
+        } else {
+            resolvedReplies = SocialCommentBank.contextualReplies(
+                for: tag,
+                company: state.companyName,
+                bestModel: bestPlayerModelDisplayName
+            )
+        }
+        let resolvedSentiment = sentiment ?? inferSocialSentiment(tag: tag, likes: likes)
+
         let post = SocialPost(
             platform: platform,
             handle: handle,
@@ -1673,12 +1818,145 @@ final class GameEngine: ObservableObject {
             likes: likes,
             year: state.year,
             month: state.month,
-            tag: tag
+            tag: tag,
+            reposts: resolvedReposts,
+            replies: resolvedReplies,
+            sentiment: resolvedSentiment
         )
         state.socialFeed.insert(post, at: 0)
-        if state.socialFeed.count > 120 {
-            state.socialFeed = Array(state.socialFeed.prefix(120))
+        if state.socialFeed.count > 220 {
+            state.socialFeed = Array(state.socialFeed.prefix(220))
         }
+    }
+
+    func toggleLikeSocialPost(id: UUID) {
+        guard let idx = state.socialFeed.firstIndex(where: { $0.id == id }) else { return }
+        let old = state.socialFeed[idx]
+        let wasLiked = old.isLikedByPlayer ?? false
+        let newLiked = !wasLiked
+        let newLikes = max(0, old.likes + (newLiked ? 1 : -1))
+        state.socialFeed[idx] = SocialPost(
+            id: old.id,
+            platform: old.platform,
+            handle: old.handle,
+            content: old.content,
+            likes: newLikes,
+            year: old.year,
+            month: old.month,
+            tag: old.tag,
+            reposts: old.reposts,
+            replies: old.replies,
+            sentiment: old.sentiment,
+            isLikedByPlayer: newLiked,
+            playerReplied: old.playerReplied
+        )
+        save()
+    }
+
+    func replyToSocialPost(id: UUID, replyText: String) {
+        let trimmed = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            showToast("请输入官号评论内容")
+            return
+        }
+        guard let idx = state.socialFeed.firstIndex(where: { $0.id == id }) else { return }
+        let old = state.socialFeed[idx]
+        var updatedReplies = old.replies ?? SocialCommentBank.contextualReplies(
+            for: old.tag,
+            company: state.companyName,
+            bestModel: bestPlayerModelDisplayName
+        )
+        updatedReplies.append("[官方] \(state.companyName): \(trimmed)")
+
+        let firstReplyOnPost = (old.playerReplied != true)
+        let bonusLikes = firstReplyOnPost ? Int.random(in: 85...340) : 0
+        let baseReposts = old.reposts ?? max(12, old.likes / 5)
+        let bonusReposts = firstReplyOnPost ? Int.random(in: 22...95) : 0
+
+        state.socialFeed[idx] = SocialPost(
+            id: old.id,
+            platform: old.platform,
+            handle: old.handle,
+            content: old.content,
+            likes: old.likes + bonusLikes,
+            year: old.year,
+            month: old.month,
+            tag: old.tag,
+            reposts: baseReposts + bonusReposts,
+            replies: updatedReplies,
+            sentiment: old.sentiment,
+            isLikedByPlayer: old.isLikedByPlayer,
+            playerReplied: true
+        )
+
+        let ymKey = state.year * 100 + state.month
+        if lastOfficialReplyMonthKey != ymKey {
+            lastOfficialReplyMonthKey = ymKey
+            state.reputation = min(100, state.reputation + 1.0)
+            save()
+            showToast("官号热评已置顶！互动升温，声望 +1")
+        } else {
+            save()
+            showToast("官号热评已发布，评论区讨论度上升！")
+        }
+    }
+
+    func trendingSocialTopics(limit: Int = 6) -> [(tag: String, count: Int, totalLikes: Int)] {
+        var stats: [String: (count: Int, totalLikes: Int)] = [:]
+        for post in state.socialFeed.prefix(60) {
+            guard let rawTag = post.tag?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !rawTag.isEmpty else { continue }
+            var entry = stats[rawTag] ?? (0, 0)
+            entry.count += 1
+            entry.totalLikes += post.likes
+            stats[rawTag] = entry
+        }
+        let sorted = stats.map { (tag: $0.key, count: $0.value.count, totalLikes: $0.value.totalLikes) }
+            .sorted { lhs, rhs in
+                let lhsScore = lhs.totalLikes + lhs.count * 3_500
+                let rhsScore = rhs.totalLikes + rhs.count * 3_500
+                if lhsScore != rhsScore { return lhsScore > rhsScore }
+                return lhs.tag < rhs.tag
+            }
+        return Array(sorted.prefix(max(1, limit)))
+    }
+
+    private func computeIsPlayerAAKing() -> Bool {
+        guard !state.releasedModels.isEmpty else { return false }
+        return aaLeaderboard(sortBy: .intelligence).first?.isPlayer == true
+    }
+
+    private func checkAndCelebrateAAKingChange() {
+        let isKingNow = computeIsPlayerAAKing()
+        if isKingNow && !wasPlayerAAKingLastTick {
+            let bestName = bestPlayerModelDisplayName
+            postSocial(
+                platform: .x,
+                handle: "@ArtificialAnlys",
+                content: "👑 榜首易主！\(state.companyName) 旗下 \(bestName) 正式登顶 Artificial Analysis 综合智力榜全球 #1，压制全部 22 家实验室！🔥📊",
+                likes: Int.random(in: 18000...62000),
+                tag: "#登顶AA第一",
+                replies: [
+                    "@eval_watcher: 历史性时刻！横扫综合智力、编程与数学三榜！",
+                    "@sv_founder_live: 硅谷各大实验室今晚全员加班改 PPT 了 😂",
+                    "@dev_daily: 已把生产主路由切到 \(bestName)，真香！"
+                ],
+                sentiment: "爆火"
+            )
+            postSocial(
+                platform: .bilibili,
+                handle: "极客湾式硬核AI评测",
+                content: "【连夜爆肝实测】\(state.companyName) 的 \(bestName) 登顶 AA 全球第一！横向对比 OpenAI/Claude/Gemini/DeepSeek，到底强在哪？",
+                likes: Int.random(in: 14000...52000),
+                tag: "#登顶AA第一",
+                replies: [
+                    "弹幕护体: 前排打卡！国产/新锐实验室真的站起来了！",
+                    "代码打工人: 刚测完 SWE-bench 真题，一次过，确实配得上第一！"
+                ],
+                sentiment: "爆火"
+            )
+        }
+        wasPlayerAAKingLastTick = isKingNow
     }
 
     private func generateAmbientIndustryNews() {
@@ -1700,6 +1978,11 @@ final class GameEngine: ObservableObject {
     }
 
     private func generateAmbientSocialPost() {
+        generateDiverseAmbientSocialPosts(count: 1)
+    }
+
+    private func generateDiverseAmbientSocialPosts(count: Int) {
+        guard count > 0 else { return }
         let bestModel = state.releasedModels.max(by: { $0.eloScore < $1.eloScore })?.name ?? "\(state.companyName) 预览版"
         let topComp = state.competitors.filter { $0.isActive }.max(by: { $0.arenaElo < $1.arenaElo })?.name ?? "OpenAI"
         let pool = SocialCommentBank.allTemplates(
@@ -1708,20 +1991,35 @@ final class GameEngine: ObservableObject {
             topCompetitor: topComp,
             harnessLevel: state.harnessLevel
         )
-        let fresh = pool.filter { !state.recentSocialKeys.contains($0.key) }
-        guard let pick = (fresh.isEmpty ? pool : fresh).randomElement() else { return }
+        guard !pool.isEmpty else { return }
 
-        state.recentSocialKeys.append(pick.key)
-        if state.recentSocialKeys.count > 105 {
-            state.recentSocialKeys.removeFirst()
+        var recentSet = Set(state.recentSocialKeys)
+        var usedPlatforms: Set<SocialPlatform> = []
+
+        for _ in 0..<count {
+            let freshDistinct = pool.filter { !recentSet.contains($0.key) && !usedPlatforms.contains($0.platform) }
+            let freshAny = pool.filter { !recentSet.contains($0.key) }
+            let distinctAny = pool.filter { !usedPlatforms.contains($0.platform) }
+            let candidates = !freshDistinct.isEmpty ? freshDistinct : (!freshAny.isEmpty ? freshAny : (!distinctAny.isEmpty ? distinctAny : pool))
+            guard let pick = candidates.randomElement() else { break }
+
+            usedPlatforms.insert(pick.platform)
+            recentSet.insert(pick.key)
+            state.recentSocialKeys.append(pick.key)
+            if state.recentSocialKeys.count > 200 {
+                state.recentSocialKeys.removeFirst()
+            }
+
+            postSocial(
+                platform: pick.platform,
+                handle: pick.handle,
+                content: pick.content,
+                likes: Int.random(in: pick.minLikes...pick.maxLikes),
+                tag: pick.tag,
+                replies: pick.replies.isEmpty ? nil : pick.replies,
+                sentiment: pick.sentiment
+            )
         }
-        postSocial(
-            platform: pick.platform,
-            handle: pick.handle,
-            content: pick.content,
-            likes: Int.random(in: pick.minLikes...pick.maxLikes),
-            tag: pick.tag
-        )
     }
 
     // MARK: - Player DevDay Summit
@@ -2640,127 +2938,207 @@ final class GameEngine: ObservableObject {
         }
     }
 
-    // MARK: - Artificial Analysis (AA) Multi-Dimension Leaderboard
-    func aaLeaderboard(sortBy metric: AASortMetric) -> [AALeaderboardEntry] {
-        var entries: [AALeaderboardEntry] = state.competitors
-            .filter { $0.isActive }
-            .map { c in
-                let intel = min(98, max(12, Int(((Double(c.arenaElo) - state.aaBenchmarkBaseElo) / 9.2).rounded())))
-                let codingDelta: Int = {
-                    switch c.id {
-                    case "anthropic", "deepseek": return 5
-                    case "openai", "alibaba": return 3
-                    case "moonshot", "bytedance": return 2
-                    default: return -2
-                    }
-                }()
-                let mathDelta: Int = {
-                    switch c.id {
-                    case "openai", "deepseek", "google": return 4
-                    case "alibaba", "moonshot": return 3
-                    case "xai": return 2
-                    default: return -1
-                    }
-                }()
-                let coding = min(98, max(10, intel + codingDelta))
-                let math = min(98, max(10, intel + mathDelta))
-                let speed: Double = {
-                    switch c.id {
-                    case "google": return 148.0
-                    case "mistral": return 132.0
-                    case "bytedance": return 136.0
-                    case "alibaba": return 124.0
-                    case "meta": return 118.0
-                    case "xai": return 112.0
-                    case "minimax": return 110.0
-                    case "zhipu": return 104.0
-                    case "deepseek": return 96.0
-                    case "moonshot": return 92.0
-                    case "anthropic": return 74.0
-                    default: return 88.0
-                    }
-                }()
-                let price: Double = {
-                    switch c.id {
-                    case "deepseek": return 0.55
-                    case "bytedance": return 0.65
-                    case "alibaba": return 0.72
-                    case "meta": return 0.80
-                    case "minimax": return 0.85
-                    case "zhipu": return 0.95
-                    case "mistral": return 1.10
-                    case "moonshot": return 1.25
-                    case "google": return 2.80
-                    case "xai": return 4.50
-                    case "anthropic": return 7.50
-                    default: return 6.20
-                    }
-                }()
-                let ctx: String = {
-                    switch c.id {
-                    case "minimax": return "4M"
-                    case "google", "moonshot": return "2M"
-                    case "anthropic", "openai", "deepseek", "alibaba": return "1M"
-                    default: return "256K"
-                    }
-                }()
-                return AALeaderboardEntry(
-                    id: c.id,
-                    companyName: c.name,
-                    modelName: c.flagshipModel,
-                    intelligenceIndex: intel,
-                    codingIndex: coding,
-                    mathIndex: math,
-                    tokensPerSec: speed,
-                    pricePerMillion: price,
-                    contextWindow: ctx,
-                    elo: c.arenaElo,
-                    isPlayer: false,
-                    isOpenSource: c.prefersOpenSource
+    // MARK: - Artificial Analysis (AA) Multi-Dimension Leaderboard (22 Labs · Multi-Model Matrix)
+    private func parseContextTokensK(_ window: String) -> Int {
+        let s = window.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if s.hasSuffix("M"), let val = Double(s.dropLast()) {
+            return max(1, Int((val * 1000.0).rounded()))
+        }
+        if s.hasSuffix("K"), let val = Double(s.dropLast()) {
+            return max(1, Int(val.rounded()))
+        }
+        if let val = Int(s) {
+            return max(1, val)
+        }
+        return 128
+    }
+
+    private func computePlayerTTFTSeconds(for model: ReleasedModel, isReasoning: Bool) -> Double {
+        var ttft = max(0.18, 52.0 / max(25.0, model.tokensPerSec))
+        switch model.scale {
+        case .p1T: ttft *= 1.30
+        case .p405B: ttft *= 1.18
+        case .p175B: ttft *= 1.08
+        case .p70B: ttft *= 1.00
+        case .p7B, .p1B, .p100M: ttft *= 0.85
+        }
+        if state.unlockedTechs.contains(.flashDecoding) { ttft *= 0.65 }
+        if state.unlockedTechs.contains(.prefixCaching) { ttft *= 0.78 }
+        if state.unlockedTechs.contains(.sramWaferServing) { ttft *= 0.60 }
+        ttft *= max(0.70, 1.0 - Double(state.inferenceStackLevel) * 0.05)
+        if isReasoning {
+            let deepCoT = (model.architecture == .reasoningRL || model.postTrainingUsed == .reasoningGRPO)
+            ttft += deepCoT ? 1.85 : 0.75
+        }
+        return max(0.12, min(18.0, (ttft * 100.0).rounded() / 100.0))
+    }
+
+    private var shortPlayerBrandName: String {
+        let trimmed = state.companyName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count <= 10 { return trimmed }
+        if let first = trimmed.split(separator: " ").first, first.count >= 2 {
+            return String(first.prefix(12))
+        }
+        return String(trimmed.prefix(10))
+    }
+
+    func aaLeaderboard(sortBy metric: AASortMetric, ascending: Bool = false) -> [AALeaderboardEntry] {
+        var entries: [AALeaderboardEntry] = []
+        entries.reserveCapacity(64)
+
+        for c in state.competitors where c.isActive {
+            let lineup = c.aaLineup(year: state.year, month: state.month)
+            for spec in lineup {
+                let modelElo = max(650, c.arenaElo + spec.eloOffset)
+                let intel = min(98, max(12, Int(((Double(modelElo) - state.aaBenchmarkBaseElo) / 9.2).rounded())))
+                let coding = min(98, max(10, intel + spec.codingDelta))
+                let math = min(98, max(10, intel + spec.mathDelta))
+                entries.append(
+                    AALeaderboardEntry(
+                        id: spec.id,
+                        companyId: c.id,
+                        companyName: c.name,
+                        shortCompanyName: c.shortBrandName,
+                        providerColorHex: c.providerColorHex,
+                        modelName: spec.modelName,
+                        tierLabel: spec.tierLabel,
+                        intelligenceIndex: intel,
+                        codingIndex: coding,
+                        mathIndex: math,
+                        tokensPerSec: spec.tokensPerSec,
+                        ttftSeconds: spec.ttftSeconds,
+                        inputPricePer1M: spec.inputPricePer1M,
+                        outputPricePer1M: spec.outputPricePer1M,
+                        pricePerMillion: spec.blendedPricePer1M,
+                        contextWindow: spec.contextWindow,
+                        contextTokensK: parseContextTokensK(spec.contextWindow),
+                        elo: modelElo,
+                        isPlayer: false,
+                        isOpenSource: spec.isOpenSource,
+                        isReasoning: spec.isReasoning,
+                        isAcquiredLab: c.acquired
+                    )
                 )
             }
+        }
 
-        // Include top 3 player models so player can compare multiple releases on AA board!
-        for model in state.releasedModels.prefix(3) {
+        // Include top 6 player released models sorted by Elo so Flagship + Mini + Coder appear together on AA!
+        let topPlayerModels = state.releasedModels
+            .sorted { $0.eloScore > $1.eloScore }
+            .prefix(6)
+        let codingBonus = state.unlockedTechs.contains(.mcpSandbox) ? 5 : 0
+        let mathBonus = state.unlockedTechs.contains(.grpoFramework) ? 4 : 0
+        let playerShort = shortPlayerBrandName
+
+        for (idx, model) in topPlayerModels.enumerated() {
             let practicalElo = model.eloScore + state.harnessEloBonus
             let intel = min(98, max(12, Int(((Double(practicalElo) - state.aaBenchmarkBaseElo) / 9.2).rounded())))
-            let codingBonus = state.unlockedTechs.contains(.mcpSandbox) ? 5 : 0
-            let mathBonus = state.unlockedTechs.contains(.grpoFramework) ? 4 : 0
             let codingSpec = Int(((model.benchmarks.sweBench - 74.0) * 0.35).rounded())
             let mathSpec = Int(((model.benchmarks.mathScore - 74.0) * 0.35).rounded())
             let coding = min(98, max(10, intel + codingSpec + codingBonus + model.architecture.aaCodingBonus))
             let math = min(98, max(10, intel + mathSpec + mathBonus + model.architecture.aaMathBonus))
             let basePrice = model.license == .closedAPI ? model.effectiveApiPricePer1M : 0.45
             let price = max(0.15, basePrice * (model.customApiPricePer1M == nil ? state.inferenceCostMultiplier : 1.0))
+            let inputPrice = max(0.05, price * 0.55)
+            let outputPrice = max(0.15, price * 2.35)
+            let isReasoning = model.architecture == .reasoningRL
+                || model.architecture == .recursiveLooped
+                || model.postTrainingUsed == .reasoningGRPO
+                || model.benchmarks.mathScore >= 82
+            let ttft = computePlayerTTFTSeconds(for: model, isReasoning: isReasoning)
+            let tierLabel: String = {
+                if idx == 0 { return "旗舰" }
+                if model.architecture == .diffusionLLM { return "扩散" }
+                if isReasoning { return "推理" }
+                if model.tokensPerSec >= 180 || model.scale == .p100M || model.scale == .p1B || model.scale == .p7B {
+                    return "极速"
+                }
+                if model.license != .closedAPI { return "开源" }
+                if model.benchmarks.sweBench >= model.benchmarks.mathScore { return "编程" }
+                return "主力"
+            }()
+
             entries.append(
                 AALeaderboardEntry(
                     id: model.id.uuidString,
+                    companyId: "player",
                     companyName: state.companyName,
+                    shortCompanyName: playerShort,
+                    providerColorHex: "#22D3EE",
                     modelName: model.name,
+                    tierLabel: tierLabel,
                     intelligenceIndex: intel,
                     codingIndex: coding,
                     mathIndex: math,
                     tokensPerSec: model.tokensPerSec,
+                    ttftSeconds: ttft,
+                    inputPricePer1M: inputPrice,
+                    outputPricePer1M: outputPrice,
                     pricePerMillion: price,
                     contextWindow: model.contextWindow,
+                    contextTokensK: parseContextTokensK(model.contextWindow),
                     elo: practicalElo,
                     isPlayer: true,
-                    isOpenSource: model.license != .closedAPI
+                    isOpenSource: model.license != .closedAPI,
+                    isReasoning: isReasoning,
+                    isAcquiredLab: false
                 )
             )
         }
 
-        switch metric {
-        case .intelligence:
-            return entries.sorted { $0.intelligenceIndex > $1.intelligenceIndex }
-        case .coding:
-            return entries.sorted { $0.codingIndex > $1.codingIndex }
-        case .math:
-            return entries.sorted { $0.mathIndex > $1.mathIndex }
-        case .speed:
-            return entries.sorted { $0.tokensPerSec > $1.tokensPerSec }
-        case .price:
-            return entries.sorted { $0.pricePerMillion < $1.pricePerMillion }
+        return entries.sorted { lhs, rhs in
+            switch metric {
+            case .intelligence:
+                if lhs.intelligenceIndex != rhs.intelligenceIndex {
+                    return ascending ? (lhs.intelligenceIndex < rhs.intelligenceIndex) : (lhs.intelligenceIndex > rhs.intelligenceIndex)
+                }
+                if lhs.elo != rhs.elo {
+                    return ascending ? (lhs.elo < rhs.elo) : (lhs.elo > rhs.elo)
+                }
+            case .coding:
+                if lhs.codingIndex != rhs.codingIndex {
+                    return ascending ? (lhs.codingIndex < rhs.codingIndex) : (lhs.codingIndex > rhs.codingIndex)
+                }
+                if lhs.intelligenceIndex != rhs.intelligenceIndex {
+                    return lhs.intelligenceIndex > rhs.intelligenceIndex
+                }
+            case .math:
+                if lhs.mathIndex != rhs.mathIndex {
+                    return ascending ? (lhs.mathIndex < rhs.mathIndex) : (lhs.mathIndex > rhs.mathIndex)
+                }
+                if lhs.intelligenceIndex != rhs.intelligenceIndex {
+                    return lhs.intelligenceIndex > rhs.intelligenceIndex
+                }
+            case .speed:
+                if lhs.tokensPerSec != rhs.tokensPerSec {
+                    return ascending ? (lhs.tokensPerSec < rhs.tokensPerSec) : (lhs.tokensPerSec > rhs.tokensPerSec)
+                }
+                if lhs.intelligenceIndex != rhs.intelligenceIndex {
+                    return lhs.intelligenceIndex > rhs.intelligenceIndex
+                }
+            case .latency:
+                if lhs.ttftSeconds != rhs.ttftSeconds {
+                    return ascending ? (lhs.ttftSeconds > rhs.ttftSeconds) : (lhs.ttftSeconds < rhs.ttftSeconds)
+                }
+                if lhs.tokensPerSec != rhs.tokensPerSec {
+                    return lhs.tokensPerSec > rhs.tokensPerSec
+                }
+            case .price:
+                if lhs.pricePerMillion != rhs.pricePerMillion {
+                    return ascending ? (lhs.pricePerMillion > rhs.pricePerMillion) : (lhs.pricePerMillion < rhs.pricePerMillion)
+                }
+                if lhs.intelligenceIndex != rhs.intelligenceIndex {
+                    return lhs.intelligenceIndex > rhs.intelligenceIndex
+                }
+            case .context:
+                if lhs.contextTokensK != rhs.contextTokensK {
+                    return ascending ? (lhs.contextTokensK < rhs.contextTokensK) : (lhs.contextTokensK > rhs.contextTokensK)
+                }
+                if lhs.intelligenceIndex != rhs.intelligenceIndex {
+                    return lhs.intelligenceIndex > rhs.intelligenceIndex
+                }
+            }
+            return lhs.id < rhs.id
         }
     }
 
@@ -2992,6 +3370,20 @@ final class GameEngine: ObservableObject {
                 detail: "赛道：\(vaulted.domain.shortBadge) · 实战 Elo \(practicalElo) · \(Int(vaulted.tokensPerSec)) tok/s。\(demoOutcomeText)",
                 isBreaking: true
             )
+            postSocial(
+                platform: .x,
+                handle: "@ArtificialAnlys",
+                content: "👑 震撼刷屏！\(state.companyName) 刚刚发布 \(officialName)（\(Int(vaulted.tokensPerSec)) tok/s，\(vaulted.contextWindow) 上下文），直接登顶 AA 全球智力榜 #1！🔥",
+                likes: Int.random(in: 18000...58000),
+                tag: "#登顶AA第一",
+                replies: [
+                    "@ai_dev_live: 刚跑完横向对比，SWE-bench \(String(format: "%.1f%%", vaulted.benchmarks.sweBench))，实打实的代差！",
+                    "@vc_alert: 这波发布直接改写全球 AI 格局，竞品全员通宵加急了 🚀",
+                    "@indie_builder: API 已切过去，速度跟智商双双拉满！"
+                ],
+                sentiment: "爆火"
+            )
+            wasPlayerAAKingLastTick = true
         } else {
             addUniqueNews(
                 key: "release_\(released.id.uuidString)",
@@ -3000,7 +3392,35 @@ final class GameEngine: ObservableObject {
                 detail: "赛道：\(vaulted.domain.shortBadge) · 实战 Elo \(practicalElo) · \(Int(vaulted.tokensPerSec)) tok/s。\(demoOutcomeText)",
                 isBreaking: actualScale != .blogPost
             )
+            wasPlayerAAKingLastTick = computeIsPlayerAAKing()
         }
+
+        // Viral community reactions across Bilibili / Discord / Xiaohongshu upon every new launch!
+        let licenseBlurbs = license == .closedAPI
+            ? "商业 API 定价 \(String(format: "$%.2f", released.effectiveApiPricePer1M))/1M"
+            : "直接放出开源权重，社区狂欢"
+        postSocial(
+            platform: .bilibili,
+            handle: "大模型实测社",
+            content: "【首发横评】\(state.companyName) 新模型 \(officialName) 上手实测！\(Int(vaulted.tokensPerSec)) tok/s 输出飞快，\(licenseBlurbs)，到底值不值得主力切过去？",
+            likes: Int.random(in: 5200...24000),
+            tag: "#新品实测",
+            replies: [
+                "弹幕第一排: 三连支持！实测写代码和长文本确实稳，速度很顶！",
+                "本地党路过: 刚在 AA 横向表跟其他 20 家拉了 PK，性价比非常能打 👍"
+            ],
+            sentiment: "爆火"
+        )
+        postSocial(
+            platform: license == .closedAPI ? .xiaohongshu : .discord,
+            handle: license == .closedAPI ? "AI效率研究所" : "open-weights-lab",
+            content: license == .closedAPI
+                ? "姐妹们冲！\(state.companyName) 新出的 \(officialName) 刚刚上线，上下文给到 \(vaulted.contextWindow)，实测写方案和代码效率直接起飞 ✨"
+                : "#releases \(state.companyName) just dropped \(officialName) (\(vaulted.scale.rawValue), \(vaulted.contextWindow))! \(license.shortLabel) — vLLM & llama.cpp PRs already spinning up 🔥",
+            likes: Int.random(in: 3400...16500),
+            tag: license == .closedAPI ? "#新品首发" : "#开源狂欢",
+            sentiment: "热议"
+        )
 
         // Companies immediately take notice of strong new releases and send B2B inquiries!
         maybeSpawnB2BClientInquiry(forceOnNewRelease: true)
@@ -3136,7 +3556,14 @@ final class GameEngine: ObservableObject {
 
     // MARK: - Artificial Analysis (AA) Dynamic Benchmark Refresh (Anti-Saturation)
     func checkAndRefreshAABenchmarks() {
-        let compMax = state.competitors.filter { $0.isActive }.map { $0.arenaElo }.max() ?? 900
+        var compMax = 900
+        for c in state.competitors where c.isActive {
+            if c.arenaElo > compMax { compMax = c.arenaElo }
+            for spec in c.aaLineup(year: state.year, month: state.month) {
+                let modelElo = c.arenaElo + spec.eloOffset
+                if modelElo > compMax { compMax = modelElo }
+            }
+        }
         let topElo = max(compMax, state.bestPlayerElo)
         var upgraded = false
 
@@ -3159,7 +3586,8 @@ final class GameEngine: ObservableObject {
                 handle: "@ArtificialAnlys",
                 content: "🚨 榜单公告：旧题库已经彻底被刷爆！我们正式上线全新高难基准 \(state.aaBenchmarkSuiteName)，所有模型得分已重新标定，真正拉开代差的时候到了！📊🔥",
                 likes: Int.random(in: 6500...28000),
-                tag: "#AA换题"
+                tag: "#AA换题",
+                sentiment: "爆火"
             )
         }
     }
@@ -3330,8 +3758,20 @@ final class GameEngine: ObservableObject {
         state.socialPostCooldownDays = 15
         let viralMult = state.talents.contains(.viralMarketer) ? 1.4 : 1.0
         let baseLikes = Int(Double(Int.random(in: 2400...14500)) * viralMult)
-        let handle = platform == .x ? "@\(state.companyName.replacingOccurrences(of: " ", with: ""))_AI" : "\(state.companyName) 官方"
-        postSocial(platform: platform, handle: handle, content: trimmed, likes: baseLikes, tag: tag)
+        let compactBrand = state.companyName.replacingOccurrences(of: " ", with: "")
+        let handle: String = {
+            switch platform {
+            case .x: return "@\(compactBrand)_AI"
+            case .reddit: return "u/\(compactBrand)_Official"
+            case .hackerNews: return "\(compactBrand)_team"
+            case .github: return "\(compactBrand) [Maintainer]"
+            case .cnCommunity: return "\(state.companyName) 官方"
+            case .bilibili: return "\(state.companyName) 官方UP"
+            case .xiaohongshu: return "\(state.companyName) 官方号"
+            case .discord: return "\(state.companyName) [MOD]"
+            }
+        }()
+        postSocial(platform: platform, handle: handle, content: trimmed, likes: baseLikes, tag: tag, sentiment: "爆火")
 
         switch styleIndex {
         case 0: // 神秘预告
@@ -3880,25 +4320,34 @@ final class GameEngine: ObservableObject {
 
         // Priority 1: SLA Outage complaints!
         if sla.level == .outage {
-            postSocial(
-                platform: .x,
-                handle: "@angry_plus_sub",
-                content: "Status Page 又全红了（可用率 \(String(format: "%.1f%%", sla.uptimePct))）！我每月交着 $\(state.subscription.plusMonthlyPriceUSD) 订阅费结果晚高峰全是 429 和转圈圈 😡",
-                likes: Int.random(in: 3600...18000),
-                tag: "#API宕机"
-            )
+            let outagePosts: [(SocialPlatform, String, String)] = [
+                (.x, "@angry_plus_sub", "Status Page 又全红了（可用率 \(String(format: "%.1f%%", sla.uptimePct))）！我每月交着 $\(state.subscription.plusMonthlyPriceUSD) 订阅费结果晚高峰全是 429 和转圈圈 😡"),
+                (.discord, "prod-ops-dev", "#status-alerts \(state.companyName) API is throwing 429s again (\(String(format: "%.1f%%", sla.uptimePct)) uptime). Our agent pipelines are completely stalled! 🫠")
+            ]
+            if let pick = outagePosts.randomElement() {
+                postSocial(
+                    platform: pick.0,
+                    handle: pick.1,
+                    content: pick.2,
+                    likes: Int.random(in: 3600...18000),
+                    tag: "#API宕机",
+                    sentiment: "吐槽"
+                )
+            }
             return
         }
 
         // Priority 2: Active B2B client real-world sightings!
-        if let client = state.activeClientContracts.randomElement(), Double.random(in: 0...1) < 0.42 {
+        if let client = state.activeClientContracts.randomElement(), Double.random(in: 0...1) < 0.45 {
             let templates: [(SocialPlatform, String, String, String)] = [
                 (.x, "@product_teardown", "刚更新了 \(client.companyName) 客户端，抓包发现底层接口已经切到 \(state.companyName) 的 \(client.modelName) 了，速度快了一倍！🔥", "#生态落地"),
                 (.hackerNews, "b2b_observer", "听说 \(client.companyName) 在 \(client.useCaseTitle) 上全面换装了 \(client.modelName)，看来 \(state.companyName) 的企业级 SLA 确实经受住了考验。", "#企业案例"),
-                (.cnCommunity, "知乎 · 产品体验师", "实测 \(client.companyName) 新版 AI 功能：背后调用的居然是 \(state.companyName) 的 \(client.modelName)！体验丝滑，大厂选型眼光真毒。", "#合作实测")
+                (.cnCommunity, "知乎 · 产品体验师", "实测 \(client.companyName) 新版 AI 功能：背后调用的居然是 \(state.companyName) 的 \(client.modelName)！体验丝滑，大厂选型眼光真毒。", "#合作实测"),
+                (.bilibili, "数码AI拆解君", "实测扒皮：\(client.companyName) 新上线的智能功能居然全量接入了 \(state.companyName) 的 \(client.modelName)，响应速度肉眼可见起飞！", "#合作实测"),
+                (.xiaohongshu, "职场效率薯", "打工人狂喜！\(client.companyName) 接入 \(state.companyName) 模型后出活快了一倍，今天终于准点下班啦 ✨", "#生态落地")
             ]
             if let pick = templates.randomElement() {
-                postSocial(platform: pick.0, handle: pick.1, content: pick.2, likes: Int.random(in: 2200...14000), tag: pick.3)
+                postSocial(platform: pick.0, handle: pick.1, content: pick.2, likes: Int.random(in: 2200...14000), tag: pick.3, sentiment: "热议")
                 return
             }
         }
@@ -3906,14 +4355,18 @@ final class GameEngine: ObservableObject {
         // Priority 3: Consumer subscription fee debates ($8-$40 Plus / $60-$300 Pro)!
         let plusP = state.subscription.plusMonthlyPriceUSD
         let proP = state.subscription.proMonthlyPriceUSD
-        if Double.random(in: 0...1) < 0.55 {
+        if Double.random(in: 0...1) < 0.58 {
             if plusP <= 12 {
+                let useXhs = Bool.random()
                 postSocial(
-                    platform: .reddit,
-                    handle: "u/budget_dev",
-                    content: "\(state.companyName) Plus 只收 $\(plusP)/月，简直是 AI 界的拼多多价格屠夫！我已经把 $20 的竞品全退了 💸",
+                    platform: useXhs ? .xiaohongshu : .reddit,
+                    handle: useXhs ? "省钱AI女孩" : "u/budget_dev",
+                    content: useXhs
+                        ? "宝藏订阅分享！\(state.companyName) Plus 一个月才 $\(plusP)，直接省下一大半会员费，\(bestModel) 写文案写代码都超稳 💸✨"
+                        : "\(state.companyName) Plus 只收 $\(plusP)/月，简直是 AI 界的拼多多价格屠夫！我已经把 $20 的竞品全退了 💸",
                     likes: Int.random(in: 2600...13500),
-                    tag: "#性价比之王"
+                    tag: "#性价比之王",
+                    sentiment: "爆火"
                 )
             } else if plusP >= 30 {
                 postSocial(
@@ -3921,7 +4374,8 @@ final class GameEngine: ObservableObject {
                     handle: "@sub_critic",
                     content: "\(state.companyName) Plus 月费敢收 $\(plusP)/月？虽然 \(bestModel) 确实强，但普通用户钱包真扛不住啊 😭",
                     likes: Int.random(in: 2400...12000),
-                    tag: "#订阅太贵"
+                    tag: "#订阅太贵",
+                    sentiment: "吐槽"
                 )
             } else if proP >= 200 && state.subscription.paidProUsersK > 0.05 {
                 postSocial(
@@ -3929,16 +4383,21 @@ final class GameEngine: ObservableObject {
                     handle: "staff_quant",
                     content: "花 $\(proP)/月 订了 \(state.companyName) Pro 会员，每天让 \(bestModel) 帮我跑全天候代码与论文推理，老板已经同意全组报销！",
                     likes: Int.random(in: 1900...9400),
-                    tag: "#Pro值回票价"
+                    tag: "#Pro值回票价",
+                    sentiment: "硬核"
                 )
             } else if let closed = state.releasedModels.first(where: { $0.license == .closedAPI }) {
                 let pStr = String(format: "$%.2f", closed.effectiveApiPricePer1M)
+                let useDiscord = Bool.random()
                 postSocial(
-                    platform: .x,
-                    handle: "@api_bench_bot",
-                    content: "实时对比：\(closed.name) 商业 API 报价 \(pStr)/1M Token，吞吐 \(Int(closed.tokensPerSec)) tok/s，今天开发者社区讨论度飙升！",
+                    platform: useDiscord ? .discord : .x,
+                    handle: useDiscord ? "router-ops" : "@api_bench_bot",
+                    content: useDiscord
+                        ? "#benchmarks Just logged \(closed.name) at \(pStr)/1M blended & \(Int(closed.tokensPerSec)) tok/s on our production router. AA Pareto chart looks wild today 🔥"
+                        : "实时对比：\(closed.name) 商业 API 报价 \(pStr)/1M Token，吞吐 \(Int(closed.tokensPerSec)) tok/s，今天开发者社区讨论度飙升！",
                     likes: Int.random(in: 1800...9600),
-                    tag: "#API行情"
+                    tag: "#API行情",
+                    sentiment: "硬核"
                 )
             }
         }

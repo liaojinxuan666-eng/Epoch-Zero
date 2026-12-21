@@ -19,14 +19,16 @@ struct DashboardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            LazyVStack(spacing: 12) {
                 urgentAlertsSection
                 commercialQuickBar
                 reportQuickBar
                 kpiGrid
                 activeTrainingCard
+                aaQuickSnapshotCard
                 stockTickerCard
                 valuationSparklineCard
+                hotSocialPreviewCard
                 newsFeedSection
             }
             .padding(.horizontal, 14)
@@ -583,6 +585,248 @@ struct DashboardView: View {
         }
     }
 
+    // MARK: - Compact AA Leaderboard Top 3 & Player Standing Snapshot
+    private var aaQuickSnapshotCard: some View {
+        let board = engine.aaLeaderboard(sortBy: .intelligence)
+        let topThree = Array(board.prefix(3))
+        let playerRankIndex = board.firstIndex(where: { $0.isPlayer })
+        let leaderIntel = board.first?.intelligenceIndex ?? 0
+
+        return GlassCard(accentBorder: playerRankIndex == 0 ? TerminalTheme.accentAmber.opacity(0.65) : TerminalTheme.accentCyan.opacity(0.35)) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "chart.bar.xaxis")
+                        .foregroundColor(TerminalTheme.accentCyan)
+                        .font(.system(size: 13))
+                    Text("AA 榜首 & 我方排位速览")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    if let pIdx = playerRankIndex {
+                        TagPill(
+                            text: pIdx == 0 ? "👑 我方 #1" : "我方 #\(pIdx + 1)/\(board.count)",
+                            color: pIdx == 0 ? TerminalTheme.accentAmber : TerminalTheme.accentCyan
+                        )
+                    } else {
+                        TagPill(text: "\(board.count) 款在榜", color: TerminalTheme.accentPurple)
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    TagPill(text: engine.state.aaBenchmarkSuiteName, color: TerminalTheme.accentPurple)
+                    Spacer()
+                    Text("前往【榜单】查看横向对比与 PK")
+                        .font(.system(size: 10))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                }
+
+                ForEach(Array(topThree.enumerated()), id: \.element.id) { idx, entry in
+                    aaSnapshotRow(rank: idx + 1, entry: entry)
+                }
+
+                if let pIdx = playerRankIndex, pIdx >= 3 {
+                    let playerEntry = board[pIdx]
+                    let gap = max(0, leaderIntel - playerEntry.intelligenceIndex)
+                    Divider().background(TerminalTheme.border)
+                    aaSnapshotRow(rank: pIdx + 1, entry: playerEntry, gapToLeader: gap)
+                } else if playerRankIndex == nil {
+                    Text("尚未发布模型上榜 · 前往【训练】打造首款旗舰模型角逐 AA 榜单")
+                        .font(.system(size: 11))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                        .padding(.top, 2)
+                }
+            }
+        }
+    }
+
+    private func aaSnapshotRow(rank: Int, entry: AALeaderboardEntry, gapToLeader: Int? = nil) -> some View {
+        let labColor = TerminalTheme.color(hex: entry.providerColorHex)
+        let rankColor: Color = rank == 1 ? TerminalTheme.accentAmber : (rank == 2 ? Color.white.opacity(0.85) : (rank == 3 ? TerminalTheme.accentCyan : TerminalTheme.textSecondary))
+
+        return HStack(spacing: 8) {
+            Text("#\(rank)")
+                .font(.system(size: 11, weight: .black, design: .monospaced))
+                .foregroundColor(entry.isPlayer ? TerminalTheme.accentCyan : rankColor)
+                .frame(width: 26, alignment: .leading)
+
+            Circle()
+                .fill(labColor)
+                .frame(width: 7, height: 7)
+
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(entry.modelName)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(entry.isPlayer ? TerminalTheme.accentCyan : .white)
+                        .lineLimit(1)
+                    if entry.isPlayer {
+                        TagPill(text: "我方", color: TerminalTheme.accentCyan)
+                    } else if entry.isOpenSource {
+                        TagPill(text: "开源", color: TerminalTheme.accentGreen)
+                    }
+                }
+                HStack(spacing: 5) {
+                    Text("\(entry.shortCompanyName) · \(Int(entry.tokensPerSec))t/s · $\(String(format: "%.2f", entry.pricePerMillion)) · \(entry.contextWindow)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                        .lineLimit(1)
+                    if let gap = gapToLeader, gap > 0 {
+                        Text("距榜首 -\(gap)")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundColor(TerminalTheme.accentAmber)
+                    }
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            Text("AA \(entry.intelligenceIndex)")
+                .font(.system(size: 12, weight: .black, design: .monospaced))
+                .foregroundColor(entry.isPlayer ? TerminalTheme.accentCyan : (rank == 1 ? TerminalTheme.accentAmber : .white))
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(entry.isPlayer ? TerminalTheme.accentCyan.opacity(0.12) : TerminalTheme.background)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(entry.isPlayer ? TerminalTheme.accentCyan.opacity(0.55) : TerminalTheme.border.opacity(0.45), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    // MARK: - Top 2 Recent Viral Social Buzz Preview
+    private var hotSocialPreviewCard: some View {
+        let recentHot = Array(
+            engine.state.socialFeed
+                .prefix(25)
+                .sorted { $0.likes > $1.likes }
+                .prefix(2)
+        )
+        let topTags = engine.trendingSocialTopics(limit: 3)
+
+        return GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "flame.fill")
+                        .foregroundColor(TerminalTheme.accentRed)
+                        .font(.system(size: 13))
+                    Text("全网最新热议爆帖预览")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    TagPill(text: "\(engine.state.socialFeed.count) 条讨论", color: TerminalTheme.accentAmber)
+                }
+
+                if !topTags.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(topTags.enumerated()), id: \.element.tag) { idx, t in
+                                Text("#\(idx + 1) \(t.tag)")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(idx == 0 ? TerminalTheme.accentRed : TerminalTheme.accentCyan)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(TerminalTheme.background)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+                }
+
+                if recentHot.isEmpty {
+                    Text("社区正在升温，推进时间查看 8 大平台实时热议与楼中楼神评。")
+                        .font(.system(size: 11))
+                        .foregroundColor(TerminalTheme.textSecondary)
+                } else {
+                    ForEach(recentHot) { post in
+                        let pColor = TerminalTheme.color(hex: post.platform.colorHex)
+                        let isLiked = post.isLikedByPlayer ?? false
+                        let reposts = post.reposts ?? max(12, post.likes / 5)
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 6) {
+                                HStack(spacing: 3) {
+                                    Image(systemName: post.platform.icon)
+                                        .font(.system(size: 8))
+                                    Text(post.platform.shortLabel)
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                }
+                                .foregroundColor(pColor)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(pColor.opacity(0.16))
+                                .clipShape(Capsule())
+
+                                Text(post.handle)
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+
+                                if let sentiment = post.sentiment, !sentiment.isEmpty {
+                                    TagPill(text: sentiment, color: sentiment == "爆火" ? TerminalTheme.accentRed : TerminalTheme.accentAmber)
+                                }
+                                Spacer(minLength: 4)
+                                Text(String(format: "%d.%02d", post.year, post.month))
+                                    .font(.system(size: 9, design: .monospaced))
+                                    .foregroundColor(TerminalTheme.textSecondary)
+                            }
+
+                            Text(post.content)
+                                .font(.system(size: 12))
+                                .foregroundColor(.white.opacity(0.92))
+                                .lineLimit(2)
+
+                            HStack(spacing: 12) {
+                                Button {
+                                    Haptics.light()
+                                    engine.toggleLikeSocialPost(id: post.id)
+                                } label: {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: isLiked ? "heart.fill" : "heart")
+                                            .font(.system(size: 10))
+                                            .foregroundColor(isLiked ? TerminalTheme.accentRed : TerminalTheme.textSecondary)
+                                        Text(Formatters.compactNumber(post.likes))
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundColor(isLiked ? TerminalTheme.accentRed : TerminalTheme.textSecondary)
+                                    }
+                                }
+
+                                HStack(spacing: 3) {
+                                    Image(systemName: "arrow.2.squarepath")
+                                        .font(.system(size: 9))
+                                        .foregroundColor(TerminalTheme.textSecondary)
+                                    Text(Formatters.compactNumber(reposts))
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundColor(TerminalTheme.textSecondary)
+                                }
+
+                                if let firstReply = post.replies?.first {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "bubble.right.fill")
+                                            .font(.system(size: 9))
+                                            .foregroundColor(TerminalTheme.accentCyan)
+                                        Text(firstReply)
+                                            .font(.system(size: 10))
+                                            .foregroundColor(TerminalTheme.textSecondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                        }
+                        .padding(9)
+                        .background(TerminalTheme.background)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9)
+                                .stroke(pColor.opacity(0.25), lineWidth: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                }
+            }
+        }
+    }
+
     private var newsFeedSection: some View {
         let filtered: [NewsFeedItem] = engine.state.newsFeed.filter { item in
             switch newsFilter {
@@ -632,22 +876,24 @@ struct DashboardView: View {
                         .foregroundColor(TerminalTheme.textSecondary)
                 }
             } else {
-                ForEach(displayed) { item in
-                    GlassCard(accentBorder: item.isBreaking ? TerminalTheme.accentAmber.opacity(0.65) : nil) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                TagPill(text: item.tag, color: item.isBreaking ? TerminalTheme.accentAmber : TerminalTheme.accentCyan)
-                                Spacer()
-                                Text(String(format: "%d.%02d", item.year, item.month))
-                                    .font(.system(size: 11, design: .monospaced))
+                LazyVStack(spacing: 8) {
+                    ForEach(displayed) { item in
+                        GlassCard(accentBorder: item.isBreaking ? TerminalTheme.accentAmber.opacity(0.65) : nil) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    TagPill(text: item.tag, color: item.isBreaking ? TerminalTheme.accentAmber : TerminalTheme.accentCyan)
+                                    Spacer()
+                                    Text(String(format: "%d.%02d", item.year, item.month))
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundColor(TerminalTheme.textSecondary)
+                                }
+                                Text(item.headline)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(.white)
+                                Text(item.detail)
+                                    .font(.system(size: 12))
                                     .foregroundColor(TerminalTheme.textSecondary)
                             }
-                            Text(item.headline)
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(.white)
-                            Text(item.detail)
-                                .font(.system(size: 12))
-                                .foregroundColor(TerminalTheme.textSecondary)
                         }
                     }
                 }
