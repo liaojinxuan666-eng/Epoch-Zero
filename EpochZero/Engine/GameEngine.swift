@@ -356,6 +356,10 @@ final class GameEngine: ObservableObject {
         if state.emergencyScaleOutMonths > 0 { state.emergencyScaleOutMonths -= 1 }
         if state.referralCooldownMonths > 0 { state.referralCooldownMonths -= 1 }
         if state.transparencyAuditCooldownMonths > 0 { state.transparencyAuditCooldownMonths -= 1 }
+        if state.ablationCooldownMonths > 0 { state.ablationCooldownMonths -= 1 }
+        if state.activeTraining?.overclockActive == true {
+            state.activeTraining?.overclockActive = false
+        }
 
         // DevDay Next-Gen Teaser Promise Deadline Check
         if state.teaserDeadlineMonths > 0 {
@@ -822,54 +826,110 @@ final class GameEngine: ObservableObject {
         }
     }
 
-    // MARK: - Multi-Stage Model Training Pipeline (Exact Fractional Pretraining + Full Modifiers)
-    private func advancePretrainingStep(fraction: Double) {
-        guard var job = state.activeTraining, job.stage == .pretraining else { return }
-
-        let bgSpeedBonus = state.background == .bigTechResearcher ? 1.15 : 1.0
-        let computeDone = state.effectiveComputePerMonth
-            * job.architecture.computeEfficiency
-            * state.hq.engineeringSpeedMultiplier
-            * state.culture.speedMultiplier
-            * bgSpeedBonus
-            * fraction
-        job.completedCompute += computeDone
-
-        let progress = job.progress
-        let baseLoss = max(0.80, 4.2 * exp(-2.3 * progress))
-
+    // MARK: - Multi-Stage Model Training Pipeline (Exact Fractional Pretraining + Live Interventions)
+    func monthlySpikeRisk(for precision: TrainingPrecision, overclocked: Bool = false, lrStabilized: Bool = false) -> Double {
         let hasJeffDean = state.hiredLegends.contains { $0.id == "jeff_dean" }
         let infraMitigation = Double(state.trainingInfraLevel) * 0.02 + min(0.08, Double(state.infraEngineers) * 0.005)
         let opticalMitigation = state.unlockedHardwareTechs.contains(.opticalInterconnect) ? 0.05 : 0.0
         let clusterAcqMitigation = state.acquiredStartupIds.contains("acq_cluster_os") ? 0.05 : 0.0
         let phdMitigation = state.background == .phdDropout ? 0.03 : 0.0
-        let monthlySpikeChance = hasJeffDean
-            ? max(0.01, 0.015 + job.precision.spikeRiskDelta * 0.35)
-            : max(0.02, 0.18 + job.precision.spikeRiskDelta - infraMitigation - opticalMitigation - clusterAcqMitigation - phdMitigation - (state.talents.contains(.archIntuition) ? 0.04 : 0.0))
+        var monthly = hasJeffDean
+            ? max(0.01, 0.015 + precision.spikeRiskDelta * 0.35)
+            : max(0.02, 0.18 + precision.spikeRiskDelta - infraMitigation - opticalMitigation - clusterAcqMitigation - phdMitigation - (state.talents.contains(.archIntuition) ? 0.04 : 0.0))
+        if overclocked { monthly += 0.07 }
+        if lrStabilized { monthly *= 0.45 }
+        return min(0.45, max(0.01, monthly))
+    }
+
+    func estimatedPretrainingMonthlyCompute(for arch: ModelArchitecture, overclocked: Bool = false) -> Double {
+        let bgSpeedBonus = state.background == .bigTechResearcher ? 1.15 : 1.0
+        let overclockMult = overclocked ? 1.40 : 1.0
+        return max(
+            1.0,
+            state.effectiveComputePerMonth
+                * arch.computeEfficiency
+                * state.hq.engineeringSpeedMultiplier
+                * state.culture.speedMultiplier
+                * bgSpeedBonus
+                * overclockMult
+        )
+    }
+
+    func activeTrainingEstMonthsLeft() -> Int {
+        guard let job = state.activeTraining else { return 0 }
+        if job.stage == .pretraining {
+            let remaining = max(0.0, job.totalComputeNeeded - job.completedCompute)
+            let rate = estimatedPretrainingMonthlyCompute(for: job.architecture, overclocked: job.overclockActive)
+            return max(1, Int(ceil(remaining / rate)))
+        }
+        return job.stageMonthsRemaining
+    }
+
+    func activeTrainingMFUPercent() -> Int {
+        var mfu = 38 + state.trainingInfraLevel * 5
+        if state.unlockedTechs.contains(.flashAttention) { mfu += 6 }
+        if state.unlockedTechs.contains(.fp4Kernels) { mfu += 5 }
+        if state.unlockedTechs.contains(.ptxCustomKernels) { mfu += 4 }
+        if state.unlockedHardwareTechs.contains(.opticalInterconnect) { mfu += 4 }
+        if state.hasCustomASIC { mfu += 6 }
+        if state.activeTraining?.overclockActive == true { mfu += 4 }
+        return min(76, max(28, mfu))
+    }
+
+    private func advancePretrainingStep(fraction: Double) {
+        guard var job = state.activeTraining, job.stage == .pretraining else { return }
+
+        let monthlyRate = estimatedPretrainingMonthlyCompute(for: job.architecture, overclocked: job.overclockActive)
+        let computeDone = monthlyRate * fraction
+        job.completedCompute += computeDone
+
+        let progress = job.progress
+        let baseLoss = max(0.76, 4.2 * exp(-2.32 * progress))
+        let monthlySpikeChance = monthlySpikeRisk(
+            for: job.precision,
+            overclocked: job.overclockActive,
+            lrStabilized: job.lrStabilized
+        )
         let stepSpikeChance = min(0.45, max(0.005, monthlySpikeChance * fraction))
 
         if Double.random(in: 0...1) < stepSpikeChance && progress < 0.88 {
             job.hadLossSpike = true
+            job.spikeMitigated = false
             job.currentLoss = baseLoss + Double.random(in: 0.25...0.55)
             job.completedCompute = max(0, job.completedCompute - computeDone * 0.35)
+            job.lossHistory.append(job.currentLoss)
+            job.spikeIndices.append(max(0, job.lossHistory.count - 1))
             addUniqueNews(
                 key: "loss_spike_\(job.name)_\(state.totalMonthsPlayed)",
                 tag: "研发警报",
                 headline: "\(job.name) 预训练遭遇梯度爆炸 (Loss Spike)",
-                detail: "节点掉卡与精度波动引发 Loss 发散，系统工程师已回滚 Checkpoint，本周期损失约 35% 进度。",
+                detail: "节点掉卡与精度波动引发 Loss 发散，可在【训练控制台】执行 Checkpoint 回滚与脏数据清洗以挽回 Elo 损失！",
                 isBreaking: false
             )
         } else {
-            job.currentLoss = baseLoss
+            let jitter = Double.random(in: -0.025...0.02)
+            job.currentLoss = max(0.74, baseLoss + jitter)
+            job.lossHistory.append(job.currentLoss)
+        }
+
+        if job.lossHistory.count > 40 {
+            let dropCount = job.lossHistory.count - 40
+            job.lossHistory.removeFirst(dropCount)
+            job.spikeIndices = job.spikeIndices.compactMap { idx in
+                let shifted = idx - dropCount
+                return shifted >= 0 ? shifted : nil
+            }
         }
 
         // Logarithmic researcher quality scaling (prevents infinite Elo!)
         let researcherPower = 1.0 + 0.14 * log2(1.0 + Double(state.researchers)) + min(0.35, Double(state.starScientists) * 0.06)
         let phdBreakthroughBonus = state.background == .phdDropout ? 1.08 : 1.0
-        job.qualityAccumulation += researcherPower * state.origin.researchMultiplier * state.orgEfficiency * phdBreakthroughBonus * fraction
+        let stabilizeQualityMult = job.lrStabilized ? 1.12 : 1.0
+        job.qualityAccumulation += researcherPower * state.origin.researchMultiplier * state.orgEfficiency * phdBreakthroughBonus * stabilizeQualityMult * fraction
 
         if job.completedCompute >= job.totalComputeNeeded {
             job.completedCompute = job.totalComputeNeeded
+            job.overclockActive = false
             job.stage = .awaitingMidTraining
             state.activeTraining = job
             showPipelineSheet = true
@@ -938,6 +998,90 @@ final class GameEngine: ObservableObject {
         showPipelineSheet = false
         save()
         showToast("已中止 \(job.name) 的研发任务，算力集群已释放")
+    }
+
+    // MARK: - Live Pretraining Interventions (Overclock / Stabilize LR / Spike Recovery / Early Stop)
+    func overclockCost(for job: ActiveTrainingJob) -> Double {
+        max(120_000, min(900_000, job.scale.computeRequired * 18.0 + 140_000))
+    }
+
+    func stabilizeLRCost(for job: ActiveTrainingJob) -> Double {
+        max(100_000, min(650_000, job.scale.computeRequired * 12.0 + 110_000))
+    }
+
+    func recoverSpikeCost(for job: ActiveTrainingJob) -> Double {
+        max(90_000, min(550_000, job.scale.computeRequired * 10.0 + 95_000))
+    }
+
+    func overclockActiveTraining() {
+        guard var job = state.activeTraining, job.stage == .pretraining else { return }
+        guard !job.overclockActive else {
+            showToast("本周期集群超频已在运行中（速度 +40%）")
+            return
+        }
+        let cost = overclockCost(for: job)
+        guard state.cash >= cost else {
+            showToast("现金不足，临时算力超频需 \(Formatters.currency(cost))")
+            return
+        }
+        state.cash -= cost
+        job.overclockActive = true
+        state.activeTraining = job
+        save()
+        showToast("⚡️ 集群临时算力超频已激活：本周期预训练速度 +40%！")
+    }
+
+    func stabilizeTrainingLR() {
+        guard var job = state.activeTraining, job.stage == .pretraining else { return }
+        guard !job.lrStabilized else {
+            showToast("Cosine 学习率调度与梯度裁剪已生效")
+            return
+        }
+        let cost = stabilizeLRCost(for: job)
+        guard state.cash >= cost else {
+            showToast("现金不足，动态学习率调优需 \(Formatters.currency(cost))")
+            return
+        }
+        state.cash -= cost
+        job.lrStabilized = true
+        state.activeTraining = job
+        save()
+        showToast("🎛 已启用自适应学习率与梯度裁剪：炸梯风险减半，收敛质量 +8 Elo！")
+    }
+
+    func recoverLossSpike() {
+        guard var job = state.activeTraining, job.stage == .pretraining else { return }
+        guard job.hadLossSpike && !job.spikeMitigated else {
+            showToast("当前未检测到未修复的 Loss Spike")
+            return
+        }
+        let cost = recoverSpikeCost(for: job)
+        guard state.cash >= cost else {
+            showToast("现金不足，脏数据清洗与热回滚需 \(Formatters.currency(cost))")
+            return
+        }
+        state.cash -= cost
+        job.spikeMitigated = true
+        let smoothed = max(0.76, 4.2 * exp(-2.32 * job.progress))
+        job.currentLoss = smoothed
+        job.lossHistory.append(smoothed)
+        state.activeTraining = job
+        save()
+        showToast("🛟 Checkpoint 回滚并清洗异常数据批成功！-22 Elo 炸梯惩罚已彻底消除")
+    }
+
+    func earlyStopPretraining() {
+        guard var job = state.activeTraining, job.stage == .pretraining else { return }
+        guard job.progress >= 0.72 else {
+            showToast("预训练进度需至少达到 72% 才可提前截断进入退火阶段")
+            return
+        }
+        job.overclockActive = false
+        job.stage = .awaitingMidTraining
+        state.activeTraining = job
+        showPipelineSheet = true
+        save()
+        showToast("⏩ 已在 \(Int(job.progress * 100))% 提前截断预训练，立即进入阶段 2/5 抢占发布窗口！")
     }
 
     func selectMidTraining(_ strategy: MidTrainingStrategy) {
@@ -1012,7 +1156,7 @@ final class GameEngine: ObservableObject {
     func selectRedTeam(_ strategy: RedTeamStrategy) {
         guard var job = state.activeTraining, job.stage == .awaitingRedTeam else { return }
         guard state.cash >= strategy.costUSD else {
-            showToast("现金不足，红队压测需 \(Formatters.currency(strategy.costUSD))")
+            showToast("现金不足，该阶段需 \(Formatters.currency(strategy.costUSD))")
             return
         }
         state.cash -= strategy.costUSD
@@ -1029,7 +1173,8 @@ final class GameEngine: ObservableObject {
             job.stageMonthsRemaining = strategy.months
             state.activeTraining = job
             showPipelineSheet = false
-            showToast("已启动深度红队安全压测（1 个月）")
+            let label = strategy == .quantDistillTurbo ? "红队审计 + FP4/投机极限加速" : "深度红队安全压测"
+            showToast("已启动\(label)（1 个月）")
         }
         save()
     }
@@ -2235,6 +2380,152 @@ final class GameEngine: ObservableObject {
         showToast("已退租全部云端算力")
     }
 
+    // MARK: - Live Training Prediction (Single Source of Truth for Launchpad & Pipeline!)
+    func predictTrainingOutcome(
+        domain: ModelDomain,
+        arch: ModelArchitecture,
+        scale: ParameterScale,
+        data: DataStrategy,
+        dataMix: TrainingDataMix,
+        multimodal: [MultimodalCapability],
+        precision: TrainingPrecision,
+        tokenBudget: TrainingTokenBudget,
+        midChoice: MidTrainingStrategy = .codeMathAnneal,
+        sftChoice: SFTStrategy = .expertHumanSFT,
+        postChoice: PostTrainingStrategy = .standardRLHF,
+        redChoice: RedTeamStrategy = .deepAudit,
+        extraBonusElo: Int? = nil,
+        distilledTeacherBonus: Int = 0
+    ) -> TrainingPrediction {
+        let mmComputeMult = 1.0 + multimodal.reduce(0.0) { $0 + $1.trainingComputeOverhead }
+        let totalNeeded = scale.computeRequired * domain.computeMultiplier * mmComputeMult * precision.computeMultiplier * tokenBudget.computeMultiplier
+        let monthlyRate = estimatedPretrainingMonthlyCompute(for: arch, overclocked: false)
+        let estMonths = max(1, Int(ceil(totalNeeded / monthlyRate)))
+
+        let ablationUsed = extraBonusElo ?? state.ablationBreakthroughBonusElo
+        let teacherAuto = (data == .syntheticFlywheel && state.bestPlayerElo >= 1150) ? 22 : 0
+        let teacherUsed = max(teacherAuto, distilledTeacherBonus)
+
+        let researcherPower = 1.0 + 0.14 * log2(1.0 + Double(state.researchers)) + min(0.35, Double(state.starScientists) * 0.06)
+        let phdBonus = state.background == .phdDropout ? 1.08 : 1.0
+        let estQualityAcc = researcherPower * state.origin.researchMultiplier * state.orgEfficiency * phdBonus * Double(estMonths)
+
+        var rawElo = scale.baseEloPotential * arch.qualityMultiplier
+        rawElo += data.eloBonus + dataMix.eloDelta + precision.eloBonus + tokenBudget.eloBonus
+        rawElo += Double(midChoice.eloDelta + sftChoice.eloDelta + postChoice.eloDelta)
+        if state.unlockedTechs.contains(.syntheticVerifier) { rawElo += 35 }
+        if state.acquiredStartupIds.contains("acq_data_foundry") { rawElo += 25 }
+        rawElo += min(95.0, estQualityAcc * 9.5)
+        rawElo += Double(state.legendEloBonus + ablationUsed + teacherUsed)
+        rawElo += Double(multimodal.reduce(0) { $0 + $1.eloBonus })
+        if domain == .ai4Science && state.hiredLegends.contains(where: { $0.id == "hassabis" }) { rawElo += 24 }
+        if state.talents.contains(.archIntuition) { rawElo *= 1.05 }
+        rawElo += Double(state.focus.eloBonus)
+
+        let practicalElo = Int(rawElo.rounded()) + state.harnessEloBonus
+        let intel = min(98, max(12, Int(((Double(practicalElo) - state.aaBenchmarkBaseElo) / 9.2).rounded())))
+
+        let baseRatio = min(0.96, max(0.32, Double(Int(rawElo.rounded()) - 760) / 860.0))
+        let isReasoningPost = (postChoice == .reasoningGRPO || postChoice == .hybridReasoningSafety)
+        let reasoningBoost = (arch == .reasoningRL || isReasoningPost || state.focus == .reasoningMath) ? 0.11 : 0.0
+        let codeBoost = (state.focus == .codingAgent || data == .curatedCode ? 0.08 : 0.0)
+            + dataMix.sweBoost
+            + (sftChoice == .agenticTrajectorySFT ? 0.065 : 0.0)
+        let harnessCodeBoost = Double(state.harnessLevel) * 0.032
+        let guiBoost = multimodal.contains(.computerUseGUI) ? 0.06 : 0.0
+        let estSwe = min(96.0, max(8.0, (baseRatio + codeBoost + harnessCodeBoost + guiBoost) * 76.0))
+        let estMathScore = min(98.5, max(15.0, (baseRatio + reasoningBoost + dataMix.mathBoost) * 90.0))
+
+        let codingBonus = state.unlockedTechs.contains(.mcpSandbox) ? 5 : 0
+        let mathBonus = state.unlockedTechs.contains(.grpoFramework) ? 4 : 0
+        let codingSpec = Int(((estSwe - 74.0) * 0.35).rounded())
+        let mathSpec = Int(((estMathScore - 74.0) * 0.35).rounded())
+        let estCoding = min(98, max(10, intel + codingSpec + codingBonus + arch.aaCodingBonus))
+        let estMath = min(98, max(10, intel + mathSpec + mathBonus + arch.aaMathBonus))
+
+        var speed = scale.baseTokPerSec + arch.speedBonusTokSec + state.totalRDTPSBonus
+        if state.acquiredStartupIds.contains("acq_compiler_team") { speed += 65.0 }
+        if state.hasCustomASIC { speed *= 1.32 }
+        speed *= redChoice.speedMultiplier
+
+        let baseTTFT = max(0.18, 95.0 / max(24.0, speed))
+        let flashMult = state.unlockedTechs.contains(.flashDecoding) ? 0.65 : 1.0
+        let prefixMult = state.unlockedTechs.contains(.prefixCaching) ? 0.84 : 1.0
+        let isReasoningModel = (arch == .reasoningRL || arch == .recursiveLooped || isReasoningPost)
+        let reasoningMult = isReasoningModel ? 1.85 : 1.0
+        let estTTFT = min(14.0, max(0.14, baseTTFT * flashMult * prefixMult * reasoningMult))
+
+        let isLongCtxMid = (midChoice == .longContextExt || midChoice == .hybridAnnealAndCtx)
+        let hasLongTech = state.unlockedTechs.contains(.ropeYaRN) || arch == .mambaSSM || arch == .hybridSSM
+        let hasLongData = (dataMix == .longCtxMultilingual || tokenBudget == .ultraLongContext)
+        let ctxWindow: String = {
+            if hasLongTech {
+                return (isLongCtxMid || hasLongData) ? "2M" : "1M"
+            }
+            if isLongCtxMid && hasLongData { return "1M" }
+            if isLongCtxMid || hasLongData { return "256K" }
+            return "128K"
+        }()
+
+        let board = aaLeaderboard(sortBy: .intelligence, ascending: false)
+        let betterCount = board.filter { $0.intelligenceIndex > intel || ($0.intelligenceIndex == intel && $0.elo > practicalElo) }.count
+        let estRank = betterCount + 1
+
+        let spikePct = Int((monthlySpikeRisk(for: precision) * 100.0).rounded())
+
+        return TrainingPrediction(
+            totalComputeNeeded: totalNeeded,
+            estMonths: estMonths,
+            estElo: practicalElo,
+            estAAIntel: intel,
+            estAACoding: estCoding,
+            estAAMath: estMath,
+            estRank: estRank,
+            totalBoardCount: board.count + 1,
+            estTPS: speed,
+            estTTFT: estTTFT,
+            estSpikeRiskPct: spikePct,
+            estContextWindow: ctxWindow,
+            ablationBonusUsed: ablationUsed,
+            teacherBonusUsed: teacherUsed
+        )
+    }
+
+    func predictLiveJobOutcome(
+        _ job: ActiveTrainingJob,
+        overrideMid: MidTrainingStrategy? = nil,
+        overrideSFT: SFTStrategy? = nil,
+        overridePost: PostTrainingStrategy? = nil,
+        overrideRed: RedTeamStrategy? = nil
+    ) -> TrainingPrediction {
+        let mid = overrideMid ?? job.midTrainingChoice ?? .codeMathAnneal
+        let sft = overrideSFT ?? job.sftChoice ?? .expertHumanSFT
+        let post = overridePost ?? job.postTrainingChoice ?? .standardRLHF
+        let red = overrideRed ?? job.redTeamChoice ?? .deepAudit
+
+        let spikePenalty = (job.hadLossSpike && !job.spikeMitigated) ? -22 : 0
+        let lrBonus = job.lrStabilized ? 8 : 0
+        let completionRatio = min(1.0, job.completedCompute / max(1.0, job.totalComputeNeeded))
+        let earlyPenalty = (job.stage != .pretraining && completionRatio < 0.99) ? -Int(((1.0 - completionRatio) * 140.0).rounded()) : 0
+
+        return predictTrainingOutcome(
+            domain: job.domain,
+            arch: job.architecture,
+            scale: job.scale,
+            data: job.dataStrategy,
+            dataMix: job.dataMix,
+            multimodal: job.multimodalModules,
+            precision: job.precision,
+            tokenBudget: job.tokenBudget,
+            midChoice: mid,
+            sftChoice: sft,
+            postChoice: post,
+            redChoice: red,
+            extraBonusElo: job.extraEloBonus + spikePenalty + lrBonus + earlyPenalty,
+            distilledTeacherBonus: 0
+        )
+    }
+
     // MARK: - Start Training (Enforces Gov Regulatory Freeze!)
     func startTraining(
         name: String,
@@ -2242,6 +2533,7 @@ final class GameEngine: ObservableObject {
         arch: ModelArchitecture,
         scale: ParameterScale,
         data: DataStrategy,
+        dataMix: TrainingDataMix = .balanced,
         multimodal: [MultimodalCapability] = [],
         precision: TrainingPrecision = .bf16Balanced,
         tokenBudget: TrainingTokenBudget = .standardChinchilla
@@ -2278,6 +2570,10 @@ final class GameEngine: ObservableObject {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalName = trimmed.isEmpty ? "\(state.companyName.split(separator: " ").first ?? "Model")-\(state.releasedModels.count + 1)" : trimmed
 
+        let ablationUsed = state.ablationBreakthroughBonusElo
+        state.ablationBreakthroughBonusElo = 0
+        let teacherFlywheelBonus = (data == .syntheticFlywheel && state.bestPlayerElo >= 1150) ? 22 : 0
+
         let mmComputeMult = 1.0 + multimodal.reduce(0.0) { $0 + $1.trainingComputeOverhead }
         let totalNeeded = scale.computeRequired * domain.computeMultiplier * mmComputeMult * precision.computeMultiplier * tokenBudget.computeMultiplier
         state.activeTraining = ActiveTrainingJob(
@@ -2288,13 +2584,21 @@ final class GameEngine: ObservableObject {
             architecture: arch,
             scale: scale,
             dataStrategy: data,
+            dataMix: dataMix,
             precision: precision,
             tokenBudget: tokenBudget,
             totalComputeNeeded: totalNeeded,
             completedCompute: 0,
             currentLoss: 4.2,
+            lossHistory: [4.2],
+            spikeIndices: [],
             qualityAccumulation: 0,
             hadLossSpike: false,
+            spikeMitigated: false,
+            overclockActive: false,
+            lrStabilized: false,
+            distilledFromModelName: nil,
+            extraEloBonus: ablationUsed + teacherFlywheelBonus,
             startYear: state.year,
             startMonth: state.month,
             stage: .pretraining,
@@ -2303,7 +2607,86 @@ final class GameEngine: ObservableObject {
             redTeamChoice: nil
         )
         save()
-        showToast("已启动 \(finalName) 阶段 1/5 基座预训练！")
+        let bonusNote = (ablationUsed + teacherFlywheelBonus) > 0 ? "（已注入 +\(ablationUsed + teacherFlywheelBonus) Elo 科研加成）" : ""
+        showToast("已启动 \(finalName) 阶段 1/5 基座预训练！\(bonusNote)")
+    }
+
+    // MARK: - Rapid Flagship Knowledge Distillation (Produce Ultra-Fast Mini / Flash Models!)
+    func distillationCost(targetScale: ParameterScale) -> Double {
+        targetScale == .p7B ? 320_000 : 180_000
+    }
+
+    func startDistillationFromFlagship(
+        teacherName: String,
+        teacherElo: Int,
+        architecture: ModelArchitecture,
+        targetScale: ParameterScale = .p7B
+    ) {
+        guard state.activeTraining == nil else {
+            showToast("当前已有模型在研发管线中，请先完成或中止")
+            return
+        }
+        guard teacherElo >= 1000 else {
+            showToast("教师模型 Elo 需至少 ≥1000 才具备蒸馏价值")
+            return
+        }
+        guard state.researchers >= targetScale.minResearchers else {
+            showToast("蒸馏 \(targetScale.rawValue) 轻量版需至少 \(targetScale.minResearchers) 名算法研究员")
+            return
+        }
+        guard state.effectiveComputePerMonth >= 2 else {
+            showToast("集群算力不足，请先采购 GPU 或租用云端算力")
+            return
+        }
+        let cost = distillationCost(targetScale: targetScale)
+        guard state.cash >= cost else {
+            showToast("现金不足，旗舰知识蒸馏需 \(Formatters.currency(cost))")
+            return
+        }
+
+        state.cash -= cost
+        let ablationUsed = state.ablationBreakthroughBonusElo
+        state.ablationBreakthroughBonusElo = 0
+
+        // Inherit a strong fraction of the teacher's excess Elo so the fast mini punches way above its size!
+        let baseStudent = targetScale.baseEloPotential * architecture.qualityMultiplier
+        let teacherLift = max(25, min(185, Int(((Double(teacherElo) - baseStudent) * 0.56).rounded())))
+        let totalNeeded = max(60.0, targetScale.computeRequired * 0.42)
+        let suffix = targetScale == .p1B ? "Nano" : "Flash"
+        let codename = "\(teacherName)-\(suffix)"
+
+        state.activeTraining = ActiveTrainingJob(
+            id: UUID(),
+            name: codename,
+            domain: .llm,
+            multimodalModules: [],
+            architecture: architecture,
+            scale: targetScale,
+            dataStrategy: .syntheticFlywheel,
+            dataMix: .balanced,
+            precision: .bf16Balanced,
+            tokenBudget: .standardChinchilla,
+            totalComputeNeeded: totalNeeded,
+            completedCompute: 0,
+            currentLoss: 3.1,
+            lossHistory: [3.1],
+            spikeIndices: [],
+            qualityAccumulation: 0,
+            hadLossSpike: false,
+            spikeMitigated: false,
+            overclockActive: false,
+            lrStabilized: true,
+            distilledFromModelName: teacherName,
+            extraEloBonus: teacherLift + ablationUsed,
+            startYear: state.year,
+            startMonth: state.month,
+            stage: .pretraining,
+            stageMonthsRemaining: 0,
+            postTrainingChoice: nil,
+            redTeamChoice: nil
+        )
+        save()
+        showToast("⚡️ 已启动旗舰蒸馏：\(codename)（算力仅 42%，继承 +\(teacherLift) Elo 教师知识！）")
     }
 
     // MARK: - Released Model Lifecycle Management
@@ -2794,30 +3177,370 @@ final class GameEngine: ObservableObject {
         showToast("成功上线产品：\(product.rawValue)！")
     }
 
+    // MARK: - Product Iterative Upgrades (v1 -> v4)
+    func productUpgradeCost(for product: AIProductType) -> Double {
+        let lvl = state.productLevel(for: product)
+        return product.launchCostUSD * (0.75 * pow(1.65, Double(lvl - 1)))
+    }
+
+    func upgradeProduct(_ product: AIProductType) {
+        guard state.launchedProducts.contains(product) else { return }
+        let currentLvl = state.productLevel(for: product)
+        guard currentLvl < 4 else {
+            showToast("\(product.rawValue) 已升级至满级 v4.0！")
+            return
+        }
+        let cost = productUpgradeCost(for: product)
+        guard state.cash >= cost else {
+            showToast("现金不足，产品迭代 v\(currentLvl + 1).0 需 \(Formatters.currency(cost))")
+            return
+        }
+        state.cash -= cost
+        let nextLvl = currentLvl + 1
+        state.productLevels[product.id] = nextLvl
+        state.reputation = min(100, state.reputation + 3)
+        postSocial(
+            platform: .x,
+            handle: "@producthunt_ai",
+            content: "\(state.companyName) 刚刚发布【\(product.rawValue) v\(nextLvl).0】重磅更新，工作流体验再上新台阶，付费续约率拉满！🚀",
+            likes: Int.random(in: 2200...9800),
+            tag: "#产品迭代"
+        )
+        save()
+        showToast("🚀 \(product.rawValue) 已升级至 v\(nextLvl).0（月流水 +35%）！")
+    }
+
+    // MARK: - R&D Center: Rush (-1 Month), Cancel (50% Refund) & Ablation Breakthrough Sprint
+    func rushRDCost(for track: RDTrackType) -> Double {
+        switch track {
+        case .architecture:
+            guard let ar = state.activeArchResearch else { return 0 }
+            return max(220_000, ar.arch.researchCostUSD * 0.34)
+        case .coreTech:
+            guard let tr = state.activeTechResearch else { return 0 }
+            return max(180_000, tr.tech.costUSD * 0.34)
+        case .multimodal:
+            guard let mr = state.activeMultimodalResearch else { return 0 }
+            return max(220_000, multimodalResearchCost(for: mr.capability) * 0.34)
+        case .hardware:
+            guard let hr = state.activeHardwareResearch else { return 0 }
+            return max(380_000, hardwareResearchCost(for: hr.hw) * 0.32)
+        case .dataCenter:
+            guard let dc = state.activeDCConstruction else { return 0 }
+            return max(420_000, dc.site.buildCostUSD * 0.25)
+        }
+    }
+
+    func rushRDProject(_ track: RDTrackType) {
+        let cost = rushRDCost(for: track)
+        guard cost > 0 else { return }
+        guard state.cash >= cost else {
+            showToast("现金不足，紧急加急攻关需 \(Formatters.currency(cost))")
+            return
+        }
+
+        switch track {
+        case .architecture:
+            guard var ar = state.activeArchResearch else { return }
+            state.cash -= cost
+            ar.monthsRemaining -= 1
+            if ar.monthsRemaining <= 0 {
+                completeArchResearch(ar.arch)
+                showToast("⚡️ 紧急攻关成功：已立即攻克【\(ar.arch.rawValue)】！")
+            } else {
+                state.activeArchResearch = ar
+                showToast("⚡️ 架构攻关加速成功：剩余 \(ar.monthsRemaining) 个月")
+            }
+        case .coreTech:
+            guard var tr = state.activeTechResearch else { return }
+            state.cash -= cost
+            tr.monthsRemaining -= 1
+            if tr.monthsRemaining <= 0 {
+                completeTechResearch(tr.tech)
+                showToast("⚡️ 紧急攻关成功：已立即落地【\(tr.tech.rawValue)】！")
+            } else {
+                state.activeTechResearch = tr
+                showToast("⚡️ 底层技术加速成功：剩余 \(tr.monthsRemaining) 个月")
+            }
+        case .multimodal:
+            guard var mr = state.activeMultimodalResearch else { return }
+            state.cash -= cost
+            mr.monthsRemaining -= 1
+            if mr.monthsRemaining <= 0 {
+                completeMultimodalResearch(mr.capability)
+                showToast("⚡️ 紧急攻关成功：已立即解锁【\(mr.capability.rawValue)】！")
+            } else {
+                state.activeMultimodalResearch = mr
+                showToast("⚡️ 多模态专项加速成功：剩余 \(mr.monthsRemaining) 个月")
+            }
+        case .hardware:
+            guard var hr = state.activeHardwareResearch else { return }
+            state.cash -= cost
+            hr.monthsRemaining -= 1
+            if hr.monthsRemaining <= 0 {
+                completeHardwareResearch(hr.hw)
+                showToast("⚡️ 硬件流片加急成功：已立即量产【\(hr.hw.rawValue)】！")
+            } else {
+                state.activeHardwareResearch = hr
+                showToast("⚡️ 硬件研发加速成功：剩余 \(hr.monthsRemaining) 个月")
+            }
+        case .dataCenter:
+            guard var dc = state.activeDCConstruction else { return }
+            state.cash -= cost
+            dc.monthsRemaining -= 1
+            if dc.monthsRemaining <= 0 {
+                completeDCConstruction(dc.site)
+                showToast("⚡️ 算力中心赶工成功：【\(dc.site.rawValue)】已正式并网点亮！")
+            } else {
+                state.activeDCConstruction = dc
+                showToast("⚡️ 算力中心赶工加速：剩余 \(dc.monthsRemaining) 个月")
+            }
+        }
+        save()
+    }
+
+    func cancelRDProject(_ track: RDTrackType) {
+        var refund: Double = 0
+        var title: String = ""
+        switch track {
+        case .architecture:
+            guard let ar = state.activeArchResearch else { return }
+            refund = ar.arch.researchCostUSD * 0.50
+            title = ar.arch.rawValue
+            state.activeArchResearch = nil
+        case .coreTech:
+            guard let tr = state.activeTechResearch else { return }
+            refund = tr.tech.costUSD * 0.50
+            title = tr.tech.rawValue
+            state.activeTechResearch = nil
+        case .multimodal:
+            guard let mr = state.activeMultimodalResearch else { return }
+            refund = multimodalResearchCost(for: mr.capability) * 0.50
+            title = mr.capability.rawValue
+            state.activeMultimodalResearch = nil
+        case .hardware:
+            guard let hr = state.activeHardwareResearch else { return }
+            refund = hardwareResearchCost(for: hr.hw) * 0.50
+            title = hr.hw.rawValue
+            state.activeHardwareResearch = nil
+        case .dataCenter:
+            guard let dc = state.activeDCConstruction else { return }
+            refund = dc.site.buildCostUSD * 0.50
+            title = dc.site.rawValue
+            state.activeDCConstruction = nil
+        }
+        state.cash += refund
+        save()
+        showToast("已中止【\(title)】，回收 50% 预算 \(Formatters.currency(refund))")
+    }
+
+    var ablationSprintCost: Double {
+        max(260_000, min(2_200_000, 320_000 + Double(state.researchers) * 14_000))
+    }
+
+    func runAblationBreakthrough() {
+        guard state.ablationCooldownMonths == 0 else {
+            showToast("消融实验与论文冲刺冷却中，还需 \(state.ablationCooldownMonths) 个月")
+            return
+        }
+        guard state.researchers >= 5 else {
+            showToast("至少需要 5 名算法研究员才能开展大规模消融实验")
+            return
+        }
+        guard state.ablationBreakthroughBonusElo == 0 else {
+            showToast("当前已有 +\(state.ablationBreakthroughBonusElo) Elo 科研突破待注入下次训练！")
+            return
+        }
+        let cost = ablationSprintCost
+        guard state.cash >= cost else {
+            showToast("现金不足，消融实验算力预算需 \(Formatters.currency(cost))")
+            return
+        }
+        state.cash -= cost
+        state.ablationCooldownMonths = 3
+        let scientistBoost = min(10, state.starScientists * 2 + (state.hiredLegends.isEmpty ? 0 : 4))
+        let gain = Int.random(in: 18...26) + scientistBoost
+        state.ablationBreakthroughBonusElo = gain
+        state.reputation = min(100, state.reputation + 4)
+        state.githubStars += Int.random(in: 2800...5200)
+        addUniqueNews(
+            key: "ablation_paper_\(state.totalMonthsPlayed)",
+            tag: "科研论文",
+            headline: "\(state.companyName) 发布 Scaling Law 消融实验重磅论文，引爆 arXiv 热榜！",
+            detail: "团队发现了更优学习率与数据配比规律，下一代模型训练将直接获得 +\(gain) Elo 底层科研加成！",
+            isBreaking: false
+        )
+        postSocial(
+            platform: .x,
+            handle: "@ak_papers",
+            content: "刚读完 \(state.companyName) 新发的技术报告，超参消融做得太扎实了！看来他们下一代旗舰 Elo 要起飞 📈🔥",
+            likes: Int.random(in: 3400...14500),
+            tag: "#技术报告"
+        )
+        save()
+        showToast("🔬 消融突破成功！下一次模型训练自动叠加 +\(gain) Elo！")
+    }
+
+    func hasAffordableRDItem(section: Int) -> Bool {
+        switch section {
+        case 0:
+            guard state.activeArchResearch == nil else { return false }
+            return ModelArchitecture.allCases.contains {
+                !state.unlockedArchitectures.contains($0) && state.researchers >= $0.minResearchers && state.cash >= $0.researchCostUSD
+            }
+        case 1:
+            guard state.activeTechResearch == nil else { return false }
+            let staff = state.researchers + state.infraEngineers
+            return CoreTechItem.allCases.contains {
+                !state.unlockedTechs.contains($0) && staff >= $0.minStaff && state.cash >= $0.costUSD
+            }
+        case 2:
+            guard state.activeMultimodalResearch == nil else { return false }
+            return MultimodalCapability.allCases.contains {
+                !state.unlockedMultimodal.contains($0) && state.researchers >= $0.minResearchers && state.cash >= multimodalResearchCost(for: $0)
+            }
+        case 3:
+            let dcReady = state.activeDCConstruction == nil && DataCenterSite.allCases.contains {
+                !state.builtDataCenters.contains($0) && state.cash >= $0.buildCostUSD
+            }
+            let hwReady = state.activeHardwareResearch == nil && HardwareTechItem.allCases.contains {
+                !state.unlockedHardwareTechs.contains($0) && state.infraEngineers >= $0.minInfraEngineers && state.cash >= hardwareResearchCost(for: $0)
+            }
+            return dcReady || hwReady
+        default:
+            let launchReady = AIProductType.allCases.contains {
+                !state.launchedProducts.contains($0) && state.bestPlayerElo >= $0.minEloRequired && state.cash >= $0.launchCostUSD
+            }
+            let upgradeReady = state.launchedProducts.contains {
+                state.productLevel(for: $0) < 4 && state.cash >= productUpgradeCost(for: $0)
+            }
+            return launchReady || upgradeReady
+        }
+    }
+
+    private func completeArchResearch(_ arch: ModelArchitecture) {
+        if !state.unlockedArchitectures.contains(arch) {
+            state.unlockedArchitectures.append(arch)
+        }
+        state.reputation = min(100, state.reputation + 7)
+        state.githubStars += 6_500
+        addUniqueNews(
+            key: "arch_unlock_\(arch.id)",
+            tag: "架构突破",
+            headline: "\(state.companyName) 研发中心攻克全新架构【\(arch.rawValue)】！",
+            detail: "论文登上 arXiv 与 NeurIPS 头条，现可在【训练】实验室直接选用该架构！",
+            isBreaking: true
+        )
+        postSocial(
+            platform: .x,
+            handle: "@arxiv_daily_ai",
+            content: "重磅论文！\(state.companyName) 公开了 \(arch.rawValue) 架构细节，\(arch.description)",
+            likes: Int.random(in: 4200...18000),
+            tag: "#新架构"
+        )
+        state.activeArchResearch = nil
+    }
+
+    private func completeTechResearch(_ tech: CoreTechItem) {
+        if !state.unlockedTechs.contains(tech) {
+            state.unlockedTechs.append(tech)
+            if tech.tpsBonus > 0 {
+                for idx in state.releasedModels.indices {
+                    state.releasedModels[idx].tokensPerSec += tech.tpsBonus
+                }
+            }
+        }
+        state.reputation = min(100, state.reputation + 5)
+        state.githubStars += 4_500
+        addUniqueNews(
+            key: "tech_unlock_\(tech.id)",
+            tag: "核心技术",
+            headline: "\(state.companyName) 成功自研底层技术【\(tech.rawValue)】！",
+            detail: tech.benefitSummary,
+            isBreaking: true
+        )
+        state.activeTechResearch = nil
+    }
+
+    private func completeMultimodalResearch(_ capability: MultimodalCapability) {
+        if !state.unlockedMultimodal.contains(capability) {
+            state.unlockedMultimodal.append(capability)
+        }
+        state.reputation = min(100, state.reputation + 5)
+        addUniqueNews(
+            key: "mm_unlock_\(capability.id)",
+            tag: "多模态突破",
+            headline: "\(state.companyName) 研发中心攻克【\(capability.rawValue)】！",
+            detail: "现可在【训练】模型配置页直接挂载该多模态能力：\(capability.summary)",
+            isBreaking: true
+        )
+        postSocial(
+            platform: .x,
+            handle: "@multimodal_ai",
+            content: "炸裂！\(state.companyName) 刚刚解锁了 \(capability.rawValue) 专项能力，下一代模型直接原地起飞！🎬🎙️",
+            likes: Int.random(in: 3200...14500),
+            tag: "#多模态"
+        )
+        state.activeMultimodalResearch = nil
+    }
+
+    private func completeHardwareResearch(_ hw: HardwareTechItem) {
+        if !state.unlockedHardwareTechs.contains(hw) {
+            state.unlockedHardwareTechs.append(hw)
+            if hw.tpsBonus > 0 {
+                for idx in state.releasedModels.indices {
+                    state.releasedModels[idx].tokensPerSec += hw.tpsBonus
+                }
+            }
+        }
+        state.reputation = min(100, state.reputation + 6)
+        addUniqueNews(
+            key: "hw_unlock_\(hw.id)",
+            tag: "硬件突破",
+            headline: "\(state.companyName) 攻克核心硬件【\(hw.rawValue)】！",
+            detail: hw.summary,
+            isBreaking: true
+        )
+        postSocial(
+            platform: .hackerNews,
+            handle: "silicon_architect",
+            content: "硬核！\(state.companyName) 刚刚量产部署了 \(hw.rawValue)，\(hw.summary)",
+            likes: Int.random(in: 2400...11000),
+            tag: "#硬件自研"
+        )
+        state.activeHardwareResearch = nil
+    }
+
+    private func completeDCConstruction(_ site: DataCenterSite) {
+        if !state.builtDataCenters.contains(site) {
+            state.builtDataCenters.append(site)
+            state.powerCapacityMW += site.addedMW
+            if site == .icelandGeothermal { state.reputation = min(100, state.reputation + 6) }
+            if site == .memphisColossus { state.regulatoryPressure = min(100, state.regulatoryPressure + 10) }
+            if site == .stargateGigawatt { state.reputation = 100 }
+        }
+        addUniqueNews(
+            key: "dc_built_\(site.id)",
+            tag: "算力中心",
+            headline: "\(state.companyName)【\(site.rawValue)】正式并网点亮！",
+            detail: site.perkSummary,
+            isBreaking: true
+        )
+        postSocial(
+            platform: .x,
+            handle: "@datacenter_watch",
+            content: "航拍直击！\(state.companyName) 的 \(site.rawValue) 刚刚正式通电点亮，算力军备竞赛进入新纪元 ⚡️🏭",
+            likes: Int.random(in: 3800...17500),
+            tag: "#超级算力中心"
+        )
+        state.activeDCConstruction = nil
+    }
+
     private func progressRDCenter() {
         if var ar = state.activeArchResearch {
             ar.monthsRemaining -= 1
             if ar.monthsRemaining <= 0 {
-                if !state.unlockedArchitectures.contains(ar.arch) {
-                    state.unlockedArchitectures.append(ar.arch)
-                }
-                state.reputation = min(100, state.reputation + 7)
-                state.githubStars += 6_500
-                addUniqueNews(
-                    key: "arch_unlock_\(ar.arch.id)",
-                    tag: "架构突破",
-                    headline: "\(state.companyName) 研发中心攻克全新架构【\(ar.arch.rawValue)】！",
-                    detail: "论文登上 arXiv 与 NeurIPS 头条，现可在【训练】实验室直接选用该架构！",
-                    isBreaking: true
-                )
-                postSocial(
-                    platform: .x,
-                    handle: "@arxiv_daily_ai",
-                    content: "重磅论文！\(state.companyName) 公开了 \(ar.arch.rawValue) 架构细节，\(ar.arch.description)",
-                    likes: Int.random(in: 4200...18000),
-                    tag: "#新架构"
-                )
-                state.activeArchResearch = nil
+                completeArchResearch(ar.arch)
             } else {
                 state.activeArchResearch = ar
             }
@@ -2826,50 +3549,16 @@ final class GameEngine: ObservableObject {
         if var tr = state.activeTechResearch {
             tr.monthsRemaining -= 1
             if tr.monthsRemaining <= 0 {
-                if !state.unlockedTechs.contains(tr.tech) {
-                    state.unlockedTechs.append(tr.tech)
-                    if tr.tech.tpsBonus > 0 {
-                        for idx in state.releasedModels.indices {
-                            state.releasedModels[idx].tokensPerSec += tr.tech.tpsBonus
-                        }
-                    }
-                }
-                state.reputation = min(100, state.reputation + 5)
-                state.githubStars += 4_500
-                addUniqueNews(
-                    key: "tech_unlock_\(tr.tech.id)",
-                    tag: "核心技术",
-                    headline: "\(state.companyName) 成功自研底层技术【\(tr.tech.rawValue)】！",
-                    detail: tr.tech.benefitSummary,
-                    isBreaking: true
-                )
-                state.activeTechResearch = nil
+                completeTechResearch(tr.tech)
             } else {
                 state.activeTechResearch = tr
             }
         }
+
         if var mr = state.activeMultimodalResearch {
             mr.monthsRemaining -= 1
             if mr.monthsRemaining <= 0 {
-                if !state.unlockedMultimodal.contains(mr.capability) {
-                    state.unlockedMultimodal.append(mr.capability)
-                }
-                state.reputation = min(100, state.reputation + 5)
-                addUniqueNews(
-                    key: "mm_unlock_\(mr.capability.id)",
-                    tag: "多模态突破",
-                    headline: "\(state.companyName) 研发中心攻克【\(mr.capability.rawValue)】！",
-                    detail: "现可在【训练】模型配置页直接挂载该多模态能力：\(mr.capability.summary)",
-                    isBreaking: true
-                )
-                postSocial(
-                    platform: .x,
-                    handle: "@multimodal_ai",
-                    content: "炸裂！\(state.companyName) 刚刚解锁了 \(mr.capability.rawValue) 专项能力，下一代模型直接原地起飞！🎬🎙️",
-                    likes: Int.random(in: 3200...14500),
-                    tag: "#多模态"
-                )
-                state.activeMultimodalResearch = nil
+                completeMultimodalResearch(mr.capability)
             } else {
                 state.activeMultimodalResearch = mr
             }
@@ -2878,30 +3567,7 @@ final class GameEngine: ObservableObject {
         if var hr = state.activeHardwareResearch {
             hr.monthsRemaining -= 1
             if hr.monthsRemaining <= 0 {
-                if !state.unlockedHardwareTechs.contains(hr.hw) {
-                    state.unlockedHardwareTechs.append(hr.hw)
-                    if hr.hw.tpsBonus > 0 {
-                        for idx in state.releasedModels.indices {
-                            state.releasedModels[idx].tokensPerSec += hr.hw.tpsBonus
-                        }
-                    }
-                }
-                state.reputation = min(100, state.reputation + 6)
-                addUniqueNews(
-                    key: "hw_unlock_\(hr.hw.id)",
-                    tag: "硬件突破",
-                    headline: "\(state.companyName) 攻克核心硬件【\(hr.hw.rawValue)】！",
-                    detail: hr.hw.summary,
-                    isBreaking: true
-                )
-                postSocial(
-                    platform: .hackerNews,
-                    handle: "silicon_architect",
-                    content: "硬核！\(state.companyName) 刚刚量产部署了 \(hr.hw.rawValue)，\(hr.hw.summary)",
-                    likes: Int.random(in: 2400...11000),
-                    tag: "#硬件自研"
-                )
-                state.activeHardwareResearch = nil
+                completeHardwareResearch(hr.hw)
             } else {
                 state.activeHardwareResearch = hr
             }
@@ -2910,28 +3576,7 @@ final class GameEngine: ObservableObject {
         if var dc = state.activeDCConstruction {
             dc.monthsRemaining -= 1
             if dc.monthsRemaining <= 0 {
-                if !state.builtDataCenters.contains(dc.site) {
-                    state.builtDataCenters.append(dc.site)
-                    state.powerCapacityMW += dc.site.addedMW
-                    if dc.site == .icelandGeothermal { state.reputation = min(100, state.reputation + 6) }
-                    if dc.site == .memphisColossus { state.regulatoryPressure = min(100, state.regulatoryPressure + 10) }
-                    if dc.site == .stargateGigawatt { state.reputation = 100 }
-                }
-                addUniqueNews(
-                    key: "dc_built_\(dc.site.id)",
-                    tag: "算力中心",
-                    headline: "\(state.companyName)【\(dc.site.rawValue)】正式并网点亮！",
-                    detail: dc.site.perkSummary,
-                    isBreaking: true
-                )
-                postSocial(
-                    platform: .x,
-                    handle: "@datacenter_watch",
-                    content: "航拍直击！\(state.companyName) 的 \(dc.site.rawValue) 刚刚正式通电点亮，算力军备竞赛进入新纪元 ⚡️🏭",
-                    likes: Int.random(in: 3800...17500),
-                    tag: "#超级算力中心"
-                )
-                state.activeDCConstruction = nil
+                completeDCConstruction(dc.site)
             } else {
                 state.activeDCConstruction = dc
             }
@@ -2967,7 +3612,7 @@ final class GameEngine: ObservableObject {
         if state.unlockedTechs.contains(.sramWaferServing) { ttft *= 0.60 }
         ttft *= max(0.70, 1.0 - Double(state.inferenceStackLevel) * 0.05)
         if isReasoning {
-            let deepCoT = (model.architecture == .reasoningRL || model.postTrainingUsed == .reasoningGRPO)
+            let deepCoT = (model.architecture == .reasoningRL || model.postTrainingUsed == .reasoningGRPO || model.postTrainingUsed == .hybridReasoningSafety)
             ttft += deepCoT ? 1.85 : 0.75
         }
         return max(0.12, min(18.0, (ttft * 100.0).rounded() / 100.0))
@@ -3044,6 +3689,7 @@ final class GameEngine: ObservableObject {
             let isReasoning = model.architecture == .reasoningRL
                 || model.architecture == .recursiveLooped
                 || model.postTrainingUsed == .reasoningGRPO
+                || model.postTrainingUsed == .hybridReasoningSafety
                 || model.benchmarks.mathScore >= 82
             let ttft = computePlayerTTFTSeconds(for: model, isReasoning: isReasoning)
             let tierLabel: String = {
@@ -3148,49 +3794,60 @@ final class GameEngine: ObservableObject {
         let midStrategy = job.midTrainingChoice ?? .skip
         let sftStrategy = job.sftChoice ?? .distilledSFT
         let postStrategy = job.postTrainingChoice ?? .standardRLHF
-        let redTeamPassed = (job.redTeamChoice == .deepAudit)
+        let redStrategy = job.redTeamChoice ?? .shipImmediately
+        let redTeamPassed = (redStrategy != .shipImmediately)
 
         var rawElo = job.scale.baseEloPotential * job.architecture.qualityMultiplier
-        rawElo += job.dataStrategy.eloBonus + job.precision.eloBonus + job.tokenBudget.eloBonus
+        rawElo += job.dataStrategy.eloBonus + job.dataMix.eloDelta + job.precision.eloBonus + job.tokenBudget.eloBonus
         rawElo += Double(midStrategy.eloDelta + sftStrategy.eloDelta + postStrategy.eloDelta)
         if state.unlockedTechs.contains(.syntheticVerifier) { rawElo += 35 }
         if state.acquiredStartupIds.contains("acq_data_foundry") { rawElo += 25 }
         rawElo += min(95.0, job.qualityAccumulation * 9.5)
-        rawElo += Double(state.legendEloBonus)
+        rawElo += Double(state.legendEloBonus + job.extraEloBonus)
         rawElo += Double(job.multimodalModules.reduce(0) { $0 + $1.eloBonus })
         if job.domain == .ai4Science && state.hiredLegends.contains(where: { $0.id == "hassabis" }) {
             rawElo += 24
         }
+        if job.lrStabilized { rawElo += 8 }
         if state.talents.contains(.archIntuition) { rawElo *= 1.05 }
-        if job.hadLossSpike { rawElo -= 22 }
+        if job.hadLossSpike && !job.spikeMitigated { rawElo -= 22 }
+        let completionRatio = min(1.0, job.completedCompute / max(1.0, job.totalComputeNeeded))
+        if completionRatio < 0.99 {
+            rawElo -= (1.0 - completionRatio) * 140.0
+        }
         rawElo += Double(focusBonus)
         let finalElo = Int(rawElo.rounded())
 
         let baseRatio = min(0.96, max(0.32, Double(finalElo - 760) / 860.0))
-        let reasoningBoost = (job.architecture == .reasoningRL || postStrategy == .reasoningGRPO || state.focus == .reasoningMath) ? 0.11 : 0.0
-        let codeBoost = (state.focus == .codingAgent || job.dataStrategy == .curatedCode) ? 0.08 : 0.0
+        let isReasoningPost = (postStrategy == .reasoningGRPO || postStrategy == .hybridReasoningSafety)
+        let reasoningBoost = (job.architecture == .reasoningRL || isReasoningPost || state.focus == .reasoningMath) ? 0.11 : 0.0
+        let codeBoost = (state.focus == .codingAgent || job.dataStrategy == .curatedCode ? 0.08 : 0.0)
+            + job.dataMix.sweBoost
+            + (sftStrategy == .agenticTrajectorySFT ? 0.065 : 0.0)
         let harnessCodeBoost = Double(state.harnessLevel) * 0.032
         let guiBoost = job.multimodalModules.contains(.computerUseGUI) ? 0.06 : 0.0
 
         let mmluPro = min(96.5, max(24.0, baseRatio * 88.0 + Double.random(in: -2.0...2.5)))
         let sweBench = min(96.0, max(8.0, (baseRatio + codeBoost + harnessCodeBoost + guiBoost) * 76.0 + Double.random(in: -2.5...3.0)))
-        let mathScore = min(98.5, max(15.0, (baseRatio + reasoningBoost) * 90.0 + Double.random(in: -2.0...3.0)))
-        let gpqa = min(94.0, max(18.0, (baseRatio + reasoningBoost * 0.7) * 84.0 + Double.random(in: -2.0...2.5)))
-        let strawberryPassed = postStrategy != .skipBase && (finalElo >= 1220 || postStrategy == .reasoningGRPO)
+        let mathScore = min(98.5, max(15.0, (baseRatio + reasoningBoost + job.dataMix.mathBoost) * 90.0 + Double.random(in: -2.0...3.0)))
+        let gpqa = min(94.0, max(18.0, (baseRatio + reasoningBoost * 0.7 + job.dataMix.gpqaBoost) * 84.0 + Double.random(in: -2.0...2.5)))
+        let strawberryPassed = postStrategy != .skipBase && (finalElo >= 1220 || isReasoningPost)
 
         var speed = job.scale.baseTokPerSec + job.architecture.speedBonusTokSec
-        speed += Double(state.inferenceStackLevel) * 18.0
-        speed += state.unlockedTechs.reduce(0.0) { $0 + $1.tpsBonus }
-        speed += state.unlockedHardwareTechs.reduce(0.0) { $0 + $1.tpsBonus }
+        speed += state.totalRDTPSBonus
         if state.acquiredStartupIds.contains("acq_compiler_team") { speed += 65.0 }
         if state.hasCustomASIC { speed *= 1.32 }
-        if redTeamPassed { speed *= 1.25 }
+        speed *= redStrategy.speedMultiplier
 
+        let isLongCtxMid = (midStrategy == .longContextExt || midStrategy == .hybridAnnealAndCtx)
+        let hasLongTech = state.unlockedTechs.contains(.ropeYaRN) || job.architecture == .mambaSSM || job.architecture == .hybridSSM
+        let hasLongData = (job.dataMix == .longCtxMultilingual || job.tokenBudget == .ultraLongContext)
         let ctxWindow: String = {
-            if state.unlockedTechs.contains(.ropeYaRN) || job.architecture == .mambaSSM || job.architecture == .hybridSSM {
-                return midStrategy == .longContextExt ? "2M" : "1M"
+            if hasLongTech {
+                return (isLongCtxMid || hasLongData) ? "2M" : "1M"
             }
-            if midStrategy == .longContextExt { return "256K" }
+            if isLongCtxMid && hasLongData { return "1M" }
+            if isLongCtxMid || hasLongData { return "256K" }
             return "128K"
         }()
 
@@ -3208,7 +3865,9 @@ final class GameEngine: ObservableObject {
             tokensPerSec: speed,
             contextWindow: ctxWindow,
             completedYear: state.year,
-            completedMonth: state.month
+            completedMonth: state.month,
+            dataMix: job.dataMix,
+            distilledFrom: job.distilledFromModelName
         )
 
         state.totalModelsTrained += 1
